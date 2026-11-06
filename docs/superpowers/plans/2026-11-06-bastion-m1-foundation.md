@@ -6,13 +6,13 @@
 
 **Architecture:** A SwiftPM package with two targets. `BastionCore` is pure logic and fully unit-tested. `Bastion` is the SwiftUI app. Sessions run the system `/usr/bin/ssh` inside SwiftTerm's PTY view, using a generated per-session `ssh_config`. Every ssh prompt is routed through the app's own binary in askpass mode, which talks over a unix socket to the app's broker.
 
-**Tech Stack:** Swift 6.4, SwiftUI/AppKit, macOS 14+, SwiftTerm `exact: "1.99.1"`, CryptoKit, Security, swift-testing, OpenSSH 10.3 (system).
+**Tech Stack:** Swift 6.4, SwiftUI/AppKit, macOS 15+, SwiftTerm `exact: "1.99.1"`, CryptoKit, Security, swift-testing, OpenSSH 10.3 (system).
 
 **Spec:** `docs/superpowers/specs/2026-11-06-bastion-design.md` (M1 row of §7; decisions D1, D2, D3, D4, D5, D7, D8)
 
 ## Global Constraints
 
-- Platform floor `.macOS(.v14)`. Swift tools 6.0. Strict concurrency stays on.
+- Platform floor `.macOS(.v15)`. Swift tools 6.0. Strict concurrency stays on.
 - SwiftTerm is the only package dependency (`exact: "1.99.1"`).
 - No secret (password, passphrase, key) appears in argv, in a child environment, in a log, or on disk unsealed.
 - Vault file: `~/Library/Application Support/Bastion/vault.sealed`, ChaChaPoly combined format. The previous version is kept as `vault.sealed.bak`. The key comes from Keychain service `app.bastion`, account `vault-key`.
@@ -41,8 +41,8 @@
 **Interfaces:**
 - Produces: `public struct RuntimePaths: Sendable { support, run: URL; vault, vaultBackup, knownHosts, askpassSocket, controlDir, sessionsDir: URL; static func make(home: URL, support: URL, uid: UInt32) -> RuntimePaths; static var standard: RuntimePaths; func prepare() throws }`
 
-- [ ] **Step 1: `git init`. Write `Package.swift`** (targets `BastionCore`, executable `Bastion` depending on `BastionCore` + `SwiftTerm`, test target `BastionCoreTests`) and `.gitignore` (`.build/`, `.swiftpm/`, `build/`, `*.app`).
-- [ ] **Step 2: Write failing tests**
+- [x] **Step 1: `git init`. Write `Package.swift`** (targets `BastionCore`, executable `Bastion` depending on `BastionCore` + `SwiftTerm`, test target `BastionCoreTests`) and `.gitignore` (`.build/`, `.swiftpm/`, `build/`, `*.app`).
+- [x] **Step 2: Write failing tests**
 
 ```swift
 @Test func shortHomeUsesDotBastion() {
@@ -58,10 +58,10 @@
 @Test func prepareCreatesPrivateDirs() throws { /* make() in a temp dir, prepare(), assert posixPermissions == 0o700 for run, controlDir, sessionsDir */ }
 ```
 
-- [ ] **Step 3: Run** `swift test --filter RuntimePathsTests`. Expected: FAIL (type missing).
-- [ ] **Step 4: Implement `RuntimePaths`**. `prepare()` creates `support`, `run`, `controlDir` and `sessionsDir` with `.posixPermissions: 0o700` and re-applies 0700 if they already exist.
-- [ ] **Step 5: Run** `swift test`. Expected: PASS. `swift build`: succeeds (SwiftTerm resolves).
-- [ ] **Step 6: Commit** `feat: scaffold package and runtime paths`
+- [x] **Step 3: Run** `swift test --filter RuntimePathsTests`. Expected: FAIL (type missing).
+- [x] **Step 4: Implement `RuntimePaths`**. `prepare()` creates `support`, `run`, `controlDir` and `sessionsDir` with `.posixPermissions: 0o700` and re-applies 0700 if they already exist.
+- [x] **Step 5: Run** `swift test`. Expected: PASS. `swift build`: succeeds (SwiftTerm resolves).
+- [x] **Step 6: Commit** `feat: scaffold package and runtime paths`
 
 ### Task 2: Vault models + inheritance resolver + filtering
 
@@ -77,7 +77,7 @@
   - `public struct ResolvedConnection: Equatable, Sendable { address: String; port: Int; username: String?; password: String? }`
   - `extension VaultData { func resolve(_ host: Host) -> ResolvedConnection; func ancestors(of groupID: UUID?) -> [HostGroup] /* nearest first, cycle-safe */; func descendantIDs(of groupID: UUID) -> Set<UUID> /* includes self, cycle-safe */; func hosts(inGroup: UUID?, query: String, tags: Set<String>) -> [Host]; var allTags: [String] /* sorted, unique */ }`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```swift
 @Test func hostOverridesGroupPerField() {
@@ -100,10 +100,10 @@
 @Test func tagFilterRequiresAllTags() { /* tags ["db","prod"]: filter {"db"} hit, {"db","eu"} miss */ }
 ```
 
-- [ ] **Step 2: Run** `swift test --filter ResolveTests`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Memberwise inits with defaults (`id = UUID()`, empty tags/settings). Resolution walks `[host.settings] + ancestors(of: host.groupID).map(\.settings)` and takes the first non-nil per field. `ancestors` stops on a repeated id.
-- [ ] **Step 4: Run** `swift test`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: vault models with group inheritance`
+- [x] **Step 2: Run** `swift test --filter ResolveTests`. Expected: FAIL.
+- [x] **Step 3: Implement.** Memberwise inits with defaults (`id = UUID()`, empty tags/settings). Resolution walks `[host.settings] + ancestors(of: host.groupID).map(\.settings)` and takes the first non-nil per field. `ancestors` stops on a repeated id.
+- [x] **Step 4: Run** `swift test`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: vault models with group inheritance`
 
 ### Task 3: Sealed VaultStore + Keychain key
 
@@ -114,7 +114,7 @@
 - Consumes: `VaultData`, `RuntimePaths.vault/vaultBackup`
 - Produces: `public struct VaultStore: Sendable { init(fileURL: URL, backupURL: URL, key: SymmetricKey); func load() throws -> VaultData; func save(_: VaultData) throws }`, `public enum VaultError: Error, Equatable { case corrupt }`, `public enum Keychain { static func vaultKey() throws -> SymmetricKey }`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```swift
 @Test func missingFileLoadsEmpty() throws { #expect(try store().load() == VaultData()) }
@@ -127,10 +127,10 @@
 @Test func saveKeepsPreviousAsBackup() throws { /* save v1, save v2 → backup opens to v1 */ }
 ```
 
-- [ ] **Step 2: Run** `swift test --filter VaultStoreTests`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Encode with `JSONEncoder` (`.sortedKeys`), seal with `ChaChaPoly.seal(_:using:).combined`, and write with `.atomic`. Before writing, copy any existing file over `backupURL`. Any decode or open failure maps to `.corrupt`. `Keychain.vaultKey()` does a `SecItemCopyMatching` for a generic password (`app.bastion` / `vault-key`). If none exists, it `SecItemAdd`s 32 random bytes (`SymmetricKey(size: .bits256)`). No unit test, since this is a thin Security wrapper.
-- [ ] **Step 4: Run** `swift test`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: sealed vault store`
+- [x] **Step 2: Run** `swift test --filter VaultStoreTests`. Expected: FAIL.
+- [x] **Step 3: Implement.** Encode with `JSONEncoder` (`.sortedKeys`), seal with `ChaChaPoly.seal(_:using:).combined`, and write with `.atomic`. Before writing, copy any existing file over `backupURL`. Any decode or open failure maps to `.corrupt`. `Keychain.vaultKey()` does a `SecItemCopyMatching` for a generic password (`app.bastion` / `vault-key`). If none exists, it `SecItemAdd`s 32 random bytes (`SymmetricKey(size: .bits256)`). No unit test, since this is a thin Security wrapper.
+- [x] **Step 4: Run** `swift test`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: sealed vault store`
 
 ### Task 4: ssh_config renderer + launch specs
 
@@ -145,7 +145,7 @@
   - `public struct AskpassEnv: Sendable { executable: String; socket: String; token: String }`
   - `public enum Launch { static func ssh(configFile: URL, alias: String, askpass: AskpassEnv, base: [String: String]) -> LaunchSpec; static func localShell(_ shell: String, base: [String: String]) -> LaunchSpec; static func baseEnvironment(_ process: [String: String]) -> [String: String] }`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```swift
 @Test func rendersCoreOptions() throws {
@@ -178,10 +178,10 @@ func rejectsUnsafeAddress(_ a: String) { #expect(throws: ConfigError.invalid(fie
 @Test func localShellIsLoginShell() { #expect(Launch.localShell("/bin/zsh", base: [:]).execName == "-zsh") }
 ```
 
-- [ ] **Step 2: Run** `swift test --filter SSHConfigTests`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Username allow-list: non-empty, no whitespace, no control characters, none of `"'\%#`. Address: non-empty, characters in `[A-Za-z0-9._:%\-\[\]]`, and must not start with `-`. Strip brackets from `[v6]`, and escape `%` as `%%` in `HostName`. Quote paths with `"`. Render lines in this order: HostName, Port, User?, UserKnownHostsFile (`"<support>/known_hosts" "~/.ssh/known_hosts"`), StrictHostKeyChecking, ControlMaster auto, ControlPath, ControlPersist 60, ServerAliveInterval 30, ServerAliveCountMax 3. `baseEnvironment` allow-list: HOME, USER, LOGNAME, PATH, SHELL, TMPDIR, LANG, LC_ALL, LC_CTYPE, SSH_AUTH_SOCK. Default LANG to `en_US.UTF-8` and PATH to `/usr/bin:/bin:/usr/sbin:/sbin`.
-- [ ] **Step 4: Run** `swift test`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: ssh config renderer and launch specs`
+- [x] **Step 2: Run** `swift test --filter SSHConfigTests`. Expected: FAIL.
+- [x] **Step 3: Implement.** Username allow-list: non-empty, no whitespace, no control characters, none of `"'\%#`. Address: non-empty, characters in `[A-Za-z0-9._:%\-\[\]]`, and must not start with `-`. Strip brackets from `[v6]`, and escape `%` as `%%` in `HostName`. Quote paths with `"`. Render lines in this order: HostName, Port, User?, UserKnownHostsFile (`"<support>/known_hosts" "~/.ssh/known_hosts"`), StrictHostKeyChecking, ControlMaster auto, ControlPath, ControlPersist 60, ServerAliveInterval 30, ServerAliveCountMax 3. `baseEnvironment` allow-list: HOME, USER, LOGNAME, PATH, SHELL, TMPDIR, LANG, LC_ALL, LC_CTYPE, SSH_AUTH_SOCK. Default LANG to `en_US.UTF-8` and PATH to `/usr/bin:/bin:/usr/sbin:/sbin`.
+- [x] **Step 4: Run** `swift test`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: ssh config renderer and launch specs`
 
 ### Task 5: Askpass — socket, client, classifier, auto-answer policy
 
@@ -197,7 +197,7 @@ func rejectsUnsafeAddress(_ a: String) { #expect(throws: ConfigError.invalid(fie
   - `public enum PromptKind: Equatable, Sendable { case password(user: String, host: String), passphrase, hostKeyConfirm, other }` + `static func classify(_ prompt: String) -> PromptKind`
   - `public struct AutoAnswerPolicy: Sendable { init(connection: ResolvedConnection); mutating func autoAnswer(_ kind: PromptKind) -> String? }`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```swift
 @Test func classifiesPrompts() {
@@ -224,11 +224,11 @@ func rejectsUnsafeAddress(_ a: String) { #expect(throws: ConfigError.invalid(fie
 @Test func clientMainExitCodes() { /* answer → prints, returns 0; nil → 1; missing socket → 1 */ }
 ```
 
-- [ ] **Step 2: Run** `swift test --filter AskpassTests`. Expected: FAIL.
-- [ ] **Step 3: Implement.** BSD sockets: `socket(AF_UNIX, SOCK_STREAM)`, unlink any stale path, `bind`, `chmod 0600`, `listen`. Accepts run on a dedicated thread. Each connection reads one `\n`-terminated JSON line (cap 64 KiB), awaits the handler, writes one JSON line, and closes. `AskpassClient.main` builds the prompt from `arguments.dropFirst().joined(separator: " ")` and prints the answer followed by `\n`. Classifier: take the last line for password matching (regexes `^(.+)@(.+)'s password: ?$` and `^\((.+)@(.+)\) [Pp]assword: ?$`). `hostKeyConfirm` = contains "Are you sure you want to continue connecting". Passphrase = has prefix "Enter passphrase". The policy answers a password only when host matches case-insensitively, user matches (or the connection has no user), a password is stored, and it hasn't been used yet.
-- [ ] **Step 4:** In `Entry.main`, if `BASTION_ASKPASS_SOCK` is set, `exit(AskpassClient.main(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment))` before any UI.
-- [ ] **Step 5: Run** `swift test`. Expected: PASS.
-- [ ] **Step 6: Commit** `feat: askpass broker plumbing`
+- [x] **Step 2: Run** `swift test --filter AskpassTests`. Expected: FAIL.
+- [x] **Step 3: Implement.** BSD sockets: `socket(AF_UNIX, SOCK_STREAM)`, unlink any stale path, `bind`, `chmod 0600`, `listen`. Accepts run on a dedicated thread. Each connection reads one `\n`-terminated JSON line (cap 64 KiB), awaits the handler, writes one JSON line, and closes. `AskpassClient.main` builds the prompt from `arguments.dropFirst().joined(separator: " ")` and prints the answer followed by `\n`. Classifier: take the last line for password matching (regexes `^(.+)@(.+)'s password: ?$` and `^\((.+)@(.+)\) [Pp]assword: ?$`). `hostKeyConfirm` = contains "Are you sure you want to continue connecting". Passphrase = has prefix "Enter passphrase". The policy answers a password only when host matches case-insensitively, user matches (or the connection has no user), a password is stored, and it hasn't been used yet.
+- [x] **Step 4:** In `Entry.main`, if `BASTION_ASKPASS_SOCK` is set, `exit(AskpassClient.main(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment))` before any UI.
+- [x] **Step 5: Run** `swift test`. Expected: PASS.
+- [x] **Step 6: Commit** `feat: askpass broker plumbing`
 
 ### Task 6: App shell, AppModel, vault UI
 
@@ -240,13 +240,13 @@ func rejectsUnsafeAddress(_ a: String) { #expect(throws: ConfigError.invalid(fie
 - Consumes: Tasks 1–5
 - Produces: `@MainActor @Observable final class AppModel { var vault: VaultData /* didSet → debounced save (300 ms) */; var loadError: String?; var sessions: [TerminalSession]; var selection: TabSelection; var prompt: PendingPrompt?; func connect(_ host: Host); func connect(group: UUID); func openLocalTerminal(); func close(_ id: UUID) }`, `enum TabSelection: Hashable { case vault, session(UUID) }`
 
-- [ ] **Step 1:** Create `BastionApp` with a single `Window("Bastion", id: "main")`, a `Settings { SettingsView() }` scene, and commands: Cmd+L local terminal, Cmd+T show Vault + focus search, Cmd+W close current session tab (on the Vault tab, close the window), Cmd+Shift+[ / ] previous/next tab, Cmd+1…9 select tab, Cmd+N new host.
-- [ ] **Step 2:** `AppModel.init` calls `RuntimePaths.standard.prepare()`, `Keychain.vaultKey()` and `VaultStore.load()`. **On load failure, set `loadError` and disable saving** (Review Focus 4). `RootView` then shows an error screen naming the file, and does not create an empty vault.
-- [ ] **Step 3:** `HostsView`: `NavigationSplitView`. The sidebar has "All Hosts", a group tree (`OutlineGroup` over children computed from `parentID`), and a Tags section of toggles. The content is a `List(selection:)` of `hosts(inGroup:query:tags:)` with `.searchable`, showing label, `user@address:port` and tag chips. Context menu: Connect, Edit, Duplicate, Copy SSH Command, Delete. Group context menu: Quick Connect, Edit, New Subgroup, Delete (its hosts move to the parent). Return connects. Hosts are draggable onto groups. A toolbar menu offers New Host and New Group.
-- [ ] **Step 4:** `Editors.swift` holds two sheets with Cancel/Save. `HostEditor` has Label, Address, Port (inherit placeholder), Username, Password (`SecureField`), Group picker and Tags (comma-separated). Save is disabled while address or username fails the Task 4 validators, and inline errors are shown. `GroupEditor` has Label, Parent picker excluding `descendantIDs(of: self)`, and Port/Username/Password defaults.
-- [ ] **Step 5:** `SettingsView` has a "Local shell" path (default `$SHELL`, else `/bin/zsh`) and a "Font size" stepper (9–24, default 13), both stored with `@AppStorage`.
-- [ ] **Step 6: Verify** `swift build` succeeds. Launch with `swift run Bastion`, create a group and a host, quit, relaunch: the data persists. Corrupt `vault.sealed` with `printf x >>`, relaunch: the error screen shows and the file is unchanged (`shasum` before and after).
-- [ ] **Step 7: Commit** `feat: app shell and hosts vault UI`
+- [x] **Step 1:** Create `BastionApp` with a single `Window("Bastion", id: "main")`, a `Settings { SettingsView() }` scene, and commands: Cmd+L local terminal, Cmd+T show Vault + focus search, Cmd+W close current session tab (on the Vault tab, close the window), Cmd+Shift+[ / ] previous/next tab, Cmd+1…9 select tab, Cmd+N new host.
+- [x] **Step 2:** `AppModel.init` calls `RuntimePaths.standard.prepare()`, `Keychain.vaultKey()` and `VaultStore.load()`. **On load failure, set `loadError` and disable saving** (Review Focus 4). `RootView` then shows an error screen naming the file, and does not create an empty vault.
+- [x] **Step 3:** `HostsView`: `NavigationSplitView`. The sidebar has "All Hosts", a group tree (`OutlineGroup` over children computed from `parentID`), and a Tags section of toggles. The content is a `List(selection:)` of `hosts(inGroup:query:tags:)` with `.searchable`, showing label, `user@address:port` and tag chips. Context menu: Connect, Edit, Duplicate, Copy SSH Command, Delete. Group context menu: Quick Connect, Edit, New Subgroup, Delete (its hosts move to the parent). Return connects. Hosts are draggable onto groups. A toolbar menu offers New Host and New Group.
+- [x] **Step 4:** `Editors.swift` holds two sheets with Cancel/Save. `HostEditor` has Label, Address, Port (inherit placeholder), Username, Password (`SecureField`), Group picker and Tags (comma-separated). Save is disabled while address or username fails the Task 4 validators, and inline errors are shown. `GroupEditor` has Label, Parent picker excluding `descendantIDs(of: self)`, and Port/Username/Password defaults.
+- [x] **Step 5:** `SettingsView` has a "Local shell" path (default `$SHELL`, else `/bin/zsh`) and a "Font size" stepper (9–24, default 13), both stored with `@AppStorage`.
+- [ ] **Step 6: Verify (manual GUI — pending)** `swift build` succeeds. Launch with `swift run Bastion`, create a group and a host, quit, relaunch: the data persists. Corrupt `vault.sealed` with `printf x >>`, relaunch: the error screen shows and the file is unchanged (`shasum` before and after).
+- [x] **Step 7: Commit** `feat: app shell and hosts vault UI`
 
 ### Task 7: Terminal sessions, tabs, prompts, reconnect
 
@@ -258,21 +258,21 @@ func rejectsUnsafeAddress(_ a: String) { #expect(throws: ConfigError.invalid(fie
 - Consumes: `SSHConfig.render`, `Launch.ssh/localShell`, `AskpassServer`, `PromptKind`, `AutoAnswerPolicy`
 - Produces: `@MainActor @Observable final class TerminalSession: Identifiable { id: UUID; title: String; hostID: UUID?; state: State /* .running, .exited(Int32?) */; let view: LocalProcessTerminalView; func start(); func terminate() }`, `struct PendingPrompt: Identifiable { id; sessionTitle: String; kind: PromptKind; prompt: String; reply: (String?) -> Void }`
 
-- [ ] **Step 1:** `TerminalSession.start()` does the following. For SSH: render the config to `sessionsDir/<id>.conf` (0600) and register a fresh random token → (`AutoAnswerPolicy`, sessionID) in `AppModel`. Then `view.startProcess(executable:args:environment:execName:)` from the `LaunchSpec`, with the askpass executable = `Bundle.main.executablePath`. On `processTerminated`: state = `.exited(code)`, delete the conf file, unregister the token. The title comes from the host label (SSH) or "Local" (shell). The terminal font is `NSFont.monospacedSystemFont(ofSize: fontSize)`.
-- [ ] **Step 2:** The broker handler in `AppModel` (installed once at init on `askpassSocket`) does three things. Unknown token → `answer: nil`. Policy auto-answer → return it. Otherwise it enqueues a `PendingPrompt` on the main actor and awaits the reply through a continuation.
-- [ ] **Step 3:** `PromptSheet` handles three cases. `.hostKeyConfirm` shows the full message in monospace with buttons **Cancel** (→ "no") and **Accept & Save** (→ "yes", default). `.password`, `.passphrase` and `.other` show the message plus a `SecureField`, with a "Save password to host" toggle (password kind only; writes `host.settings.password`). Cancel → `nil`. Prompts queue FIFO, one sheet at a time.
-- [ ] **Step 4:** `TabBar` shows a fixed "Vault" tab, then session tabs (title, a status dot that is green while running and red when exited, a close button), then a "+" menu (Local Terminal, and hosts by label). `RootView` keeps every session view alive in a `ZStack` and shows the selected one (others `opacity(0)` + `allowsHitTesting(false)`). `TerminalPane` is an `NSViewRepresentable` returning `session.view`. When exited, it overlays "Disconnected (exit N)" with **Reconnect** (Return) and **Close** buttons.
-- [ ] **Step 5: Verify (manual)** Run `swift run Bastion`. Cmd+L gives a zsh prompt, `echo $TERM` prints `xterm-256color`, and `vim` works. Add host `localhost` (enable Remote Login if available) or any reachable host, then connect. The host-key dialog appears once, the password from the vault is auto-sent, and a wrong saved password shows a dialog on the retry. Close the window during a session: no zombie `ssh` remains (`pgrep -fl bastion-` shows none).
-- [ ] **Step 6: Commit** `feat: terminal sessions with askpass prompts`
+- [x] **Step 1:** `TerminalSession.start()` does the following. For SSH: render the config to `sessionsDir/<id>.conf` (0600) and register a fresh random token → (`AutoAnswerPolicy`, sessionID) in `AppModel`. Then `view.startProcess(executable:args:environment:execName:)` from the `LaunchSpec`, with the askpass executable = `Bundle.main.executablePath`. On `processTerminated`: state = `.exited(code)`, delete the conf file, unregister the token. The title comes from the host label (SSH) or "Local" (shell). The terminal font is `NSFont.monospacedSystemFont(ofSize: fontSize)`.
+- [x] **Step 2:** The broker handler in `AppModel` (installed once at init on `askpassSocket`) does three things. Unknown token → `answer: nil`. Policy auto-answer → return it. Otherwise it enqueues a `PendingPrompt` on the main actor and awaits the reply through a continuation.
+- [x] **Step 3:** `PromptSheet` handles three cases. `.hostKeyConfirm` shows the full message in monospace with buttons **Cancel** (→ "no") and **Accept & Save** (→ "yes", default). `.password`, `.passphrase` and `.other` show the message plus a `SecureField`, with a "Save password to host" toggle (password kind only; writes `host.settings.password`). Cancel → `nil`. Prompts queue FIFO, one sheet at a time.
+- [x] **Step 4:** `TabBar` shows a fixed "Vault" tab, then session tabs (title, a status dot that is green while running and red when exited, a close button), then a "+" menu (Local Terminal, and hosts by label). `RootView` keeps every session view alive in a `ZStack` and shows the selected one (others `opacity(0)` + `allowsHitTesting(false)`). `TerminalPane` is an `NSViewRepresentable` returning `session.view`. When exited, it overlays "Disconnected (exit N)" with **Reconnect** (Return) and **Close** buttons.
+- [ ] **Step 5: Verify (manual GUI — pending)** Run `swift run Bastion`. Cmd+L gives a zsh prompt, `echo $TERM` prints `xterm-256color`, and `vim` works. Add host `localhost` (enable Remote Login if available) or any reachable host, then connect. The host-key dialog appears once, the password from the vault is auto-sent, and a wrong saved password shows a dialog on the retry. Close the window during a session: no zombie `ssh` remains (`pgrep -fl bastion-` shows none).
+- [x] **Step 6: Commit** `feat: terminal sessions with askpass prompts`
 
 ### Task 8: App bundle script
 
 **Files:**
 - Create: `scripts/bundle.sh`, `README.md` (build/run instructions only)
 
-- [ ] **Step 1:** `scripts/bundle.sh [debug|release]` does the following: runs `swift build -c <cfg>`, assembles `build/Bastion.app/Contents/{MacOS,Resources}`, copies the binary and any `*.bundle` resource bundles from the build dir into `Contents/Resources`, writes `Info.plist` (bundle id, name, version `0.1.0`, `LSMinimumSystemVersion 14.0`, `NSHighResolutionCapable`), and runs `codesign --force --deep -s -`.
-- [ ] **Step 2: Verify** `scripts/bundle.sh release && open build/Bastion.app` launches. Run `codesign -v build/Bastion.app` → valid. A local terminal works when launched from Finder, so the PATH/LANG defaults are effective.
-- [ ] **Step 3: Commit** `chore: app bundle script`
+- [x] **Step 1:** `scripts/bundle.sh [debug|release]` does the following: runs `swift build -c <cfg>`, assembles `build/Bastion.app/Contents/{MacOS,Resources}`, copies the binary and any `*.bundle` resource bundles from the build dir into `Contents/Resources`, writes `Info.plist` (bundle id, name, version `0.1.0`, `LSMinimumSystemVersion 15.0`, `NSHighResolutionCapable`), and runs `codesign --force --deep -s -`.
+- [x] **Step 2: Verify** `scripts/bundle.sh release && open build/Bastion.app` launches. Run `codesign -v build/Bastion.app` → valid. A local terminal works when launched from Finder, so the PATH/LANG defaults are effective.
+- [x] **Step 3: Commit** `chore: app bundle script`
 
 ---
 
@@ -280,3 +280,4 @@ func rejectsUnsafeAddress(_ a: String) { #expect(throws: ConfigError.invalid(fie
 
 - Spec coverage (M1 row): sealed vault (T3), hosts/groups/tags/search/quick connect/duplicate/copy command (T6), inheritance (T2), SSH + local tabs (T7), askpass password/host key/2FA (T5, T7), manual reconnect (T7), Settings scene (T6), `.app` (T8). The M1 acceptance criteria map to T6 Step 6 and T7 Step 5.
 - Deferred on purpose: identities and keys (M2), keep-alive per host (M4), themes (M3). The `ConnectionSettings` fields grow in those milestones as Optionals, so old vaults still decode.
+- Added during execution: `scripts/e2e-askpass.sh` runs real ssh → Bastion askpass → broker against a throwaway unprivileged sshd (host-key confirm, passphrase, ControlMaster reuse, unknown-token refusal). Platform floor raised 14 → 15 for SwiftUI `searchFocused`. A quit confirmation was added while sessions are live, and Cmd+W on the Vault tab no longer closes the window when sessions exist.

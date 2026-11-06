@@ -30,7 +30,7 @@ Build a native macOS SSH client with feature parity with Termius desktop (the fu
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | **Swift 6 + SwiftUI (AppKit where needed), macOS 14+**, built as a SwiftPM package (`BastionCore` library + `Bastion` executable), with an `.app` bundled by script | Native. `@Observable` needs macOS 14. SwiftPM avoids a hand-maintained `.xcodeproj` |
+| D1 | **Swift 6 + SwiftUI (AppKit where needed), macOS 15+**, built as a SwiftPM package (`BastionCore` library + `Bastion` executable), with an `.app` bundled by script | Native. `@Observable` needs macOS 14; SwiftUI search focus needs 15. SwiftPM avoids a hand-maintained `.xcodeproj` |
 | D2 | **Terminal emulator: SwiftTerm, pinned `exact: "1.99.1"`** | Mature, MIT, actively maintained (xterm, 256/truecolor, mouse, OSC 52, sixel/kitty graphics, Option-as-Meta, search, minimum contrast). Upgrade path: libghostty, which Termius iOS adopted in Oct 2026 |
 | D3 | **Transport: orchestrate the system OpenSSH (`/usr/bin/ssh`, 10.3p1) in a PTY instead of embedding an SSH library** | One binary already gives us every key type, certificates, sk keys, ProxyJump chains, agent/X11 forwarding, -L/-R/-D, known_hosts, keyboard-interactive/2FA, ControlMaster reuse, and mlkem768x25519 post-quantum KEX by default. Embedding libssh2 (Termius's choice) means re-implementing all of that |
 | D4 | **A generated per-session `ssh_config` (`ssh -F <file>`)**. Every host and jump hop becomes a `Host bastion-<uuid>` block. The user's `~/.ssh/config` is not read (it can be imported instead) | Deterministic, testable with `ssh -G`. Jump hops carry their own users and ports |
