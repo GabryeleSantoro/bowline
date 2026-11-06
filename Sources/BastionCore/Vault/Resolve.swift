@@ -1,0 +1,59 @@
+import Foundation
+
+extension VaultData {
+    public static let defaultPort = 22
+
+    /// Per-field inheritance: host first, then each ancestor group nearest-first, then defaults.
+    public func resolve(_ host: Host) -> ResolvedConnection {
+        let chain = [host.settings] + ancestors(of: host.groupID).map(\.settings)
+        return ResolvedConnection(
+            address: host.address,
+            port: chain.lazy.compactMap(\.port).first ?? Self.defaultPort,
+            username: chain.lazy.compactMap(\.username).first,
+            password: chain.lazy.compactMap(\.password).first
+        )
+    }
+
+    /// The group and its parents, nearest first. Stops at a cycle or a dangling parent.
+    public func ancestors(of groupID: UUID?) -> [HostGroup] {
+        var result: [HostGroup] = []
+        var seen: Set<UUID> = []
+        var next = groupID
+        while let id = next, seen.insert(id).inserted, let group = groups.first(where: { $0.id == id }) {
+            result.append(group)
+            next = group.parentID
+        }
+        return result
+    }
+
+    /// The group itself plus every group nested under it, at any depth.
+    public func descendantIDs(of groupID: UUID) -> Set<UUID> {
+        var result: Set<UUID> = [groupID]
+        var frontier = [groupID]
+        while let id = frontier.popLast() {
+            for child in groups where child.parentID == id && result.insert(child.id).inserted {
+                frontier.append(child.id)
+            }
+        }
+        return result
+    }
+
+    /// Hosts in a group (including subgroups; `nil` = all), matching the search text and carrying every tag.
+    public func hosts(inGroup groupID: UUID?, query: String, tags: Set<String>) -> [Host] {
+        let scope = groupID.map(descendantIDs(of:))
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return hosts.filter { host in
+            if let scope {
+                guard let gid = host.groupID, scope.contains(gid) else { return false }
+            }
+            if !tags.isSubset(of: host.tags) { return false }
+            if q.isEmpty { return true }
+            let haystack = [host.label, host.address, host.settings.username ?? ""] + host.tags
+            return haystack.contains { $0.lowercased().contains(q) }
+        }
+    }
+
+    public var allTags: [String] {
+        Array(Set(hosts.flatMap(\.tags))).sorted()
+    }
+}
