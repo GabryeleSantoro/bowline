@@ -1,39 +1,118 @@
-<img src="assets/logo.svg" width="96" alt="Bowline icon: a rope tied in a fixed loop around a terminal cursor">
+<div align="center">
+
+<img src="assets/logo.svg" width="128" alt="Bowline icon: a rope tied in a fixed loop around a terminal cursor">
 
 # Bowline
 
-A native macOS SSH client with Termius-class features: a SwiftUI app that drives the system OpenSSH inside a SwiftTerm terminal.
+**A native macOS SSH client with Termius-class features.**<br>
+SwiftUI on top, the system OpenSSH underneath, SwiftTerm in between. No Electron.
 
-- Feature study: [`docs/research/2026-11-06-termius-feature-study.md`](docs/research/2026-11-06-termius-feature-study.md)
-- Design, parity matrix, roadmap: [`docs/superpowers/specs/2026-11-06-bowline-design.md`](docs/superpowers/specs/2026-11-06-bowline-design.md)
-- M1 plan: [`docs/superpowers/plans/2026-11-06-bowline-m1-foundation.md`](docs/superpowers/plans/2026-11-06-bowline-m1-foundation.md)
+![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple&logoColor=white)
+![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
+![Status: M1 Foundation](https://img.shields.io/badge/status-M1%20Foundation-F2A93B)
 
-## Requirements
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Roadmap](#roadmap) · [Design docs](#design-docs)
 
-macOS 15+, Xcode 16+ (Swift 6.2+). No other dependencies: SwiftTerm is fetched by SwiftPM.
+</div>
 
-## Build & run
+---
+
+## Why Bowline
+
+- **Native, not a web view.** A SwiftUI app with a SwiftTerm terminal that respects standard macOS shortcuts.
+- **Real OpenSSH.** Bowline drives `/usr/bin/ssh` in a PTY, so key types, certificates, ProxyJump, ControlMaster and post-quantum key exchange all come from OpenSSH itself.
+- **Secrets stay secret.** The vault is sealed with ChaChaPoly and its key lives in the Keychain. Passwords reach ssh through an askpass broker, never through argv, the environment or a plaintext file.
+- **Free and local-first.** No account, no plans, no paywall. One external dependency: SwiftTerm.
+
+## What works today
+
+Milestone 1 (Foundation) is done:
+
+- A sealed vault of hosts and groups, with tags, search, and settings inherited from parent groups
+- SSH and local terminal tabs, reconnecting a dropped session, and connecting to every host in a group at once
+- Native prompts: stored passwords are answered automatically, unknown host keys get a confirm dialog, and anything else (2FA codes, for example) gets an input dialog
+- A Settings window and an ad-hoc signed `.app` bundle
+
+## Quick start
+
+> **Requirements:** macOS 15+ and Xcode 16+ (Swift 6.2+). SwiftPM fetches SwiftTerm; there is nothing else to install.
 
 ```sh
-swift run Bowline                 # dev run
+swift run Bowline                 # run from source
+
 scripts/bundle.sh release         # → build/Bowline.app (ad-hoc signed)
-scripts/icon.sh                   # re-render assets/AppIcon.icns from assets/logo.svg (needs librsvg)
 open build/Bowline.app
 ```
 
-## Test
+> [!NOTE]
+> Ad-hoc signed builds change signature on every rebuild, so macOS may ask once per build to let Bowline read its Keychain item. Choose **Always Allow**.
+
+To re-render `assets/AppIcon.icns` from `assets/logo.svg`, run `scripts/icon.sh` (needs `brew install librsvg`).
+
+## Testing
 
 ```sh
 swift test                        # unit + offline integration (uses /usr/bin/ssh -G)
 scripts/e2e-askpass.sh            # real ssh → Bowline askpass → broker, against a throwaway local sshd
 ```
 
-## Where things live
+## How it works
+
+Every session gets its own generated `ssh_config`, and ssh runs inside a PTY. When ssh needs an answer (a password, a host key confirmation, a 2FA code), it calls Bowline in askpass mode, which relays the prompt back to the running app.
+
+```mermaid
+sequenceDiagram
+    participant App as Bowline.app
+    participant SSH as /usr/bin/ssh (PTY)
+    participant AP as Bowline (askpass mode)
+    App->>SSH: ssh -F (per-session config)<br/>SSH_ASKPASS_REQUIRE=force
+    SSH->>AP: prompt text
+    AP->>App: prompt + session token over a 0700 unix socket
+    App-->>AP: stored secret, or the answer from a native dialog
+    AP-->>SSH: answer
+```
+
+| Module | Contents |
+|---|---|
+| `Sources/BowlineCore/Vault` | Models, inheritance resolver, sealed `VaultStore`, Keychain access |
+| `Sources/BowlineCore/SSH` | `ssh_config` renderer, launch specs (argv + env), runtime paths |
+| `Sources/BowlineCore/Askpass` | Unix socket, prompt classifier, auto-answer policy |
+| `Sources/Bowline` | The SwiftUI app: `AppModel`, terminal sessions, views |
+
+### Where things live
 
 | Path | What |
 |---|---|
-| `~/Library/Application Support/Bowline/vault.sealed` | Vault (ChaChaPoly-sealed JSON) + `.bak` of the previous save |
+| `~/Library/Application Support/Bowline/vault.sealed` | Vault (ChaChaPoly-sealed JSON), plus a `.bak` of the previous save |
 | Keychain item `app.bowline` / `vault-key` | Vault encryption key |
 | `~/.bowline/run/` | Askpass socket, ControlMaster sockets, per-session ssh configs (all 0700/0600) |
 
-Dev note: ad-hoc signed builds change signature on every rebuild, so macOS may ask once per build to let Bowline read its Keychain item. Choose "Always Allow".
+## Roadmap
+
+Each milestone ships a usable app. Acceptance criteria for each are in the [design spec](docs/superpowers/specs/2026-11-06-bowline-design.md#7-roadmap).
+
+| | Milestone | Ships |
+|:-:|---|---|
+| ✅ | **M1 · Foundation** | Sealed vault, hosts and groups, SSH and local tabs, askpass broker |
+| ⏭️ | M2 · Keychain | Keys, identities, certificates, private agent, known hosts |
+| | M3 · Terminal power | Themes, split panes, broadcast input, find, command palette |
+| | M4 · Connection extras | Jump chains, proxies, agent forwarding, Mosh, Telnet, Serial |
+| | M5 · SFTP | Dual-pane SFTP client with transfers and edit-and-upload |
+| | M6 · Port forwarding | Local, remote and dynamic rules with auto-start |
+| | M7 · Snippets | Snippet packages, multi-host runs, variables |
+| | M8 · Workspaces & logs | Workspace templates, session logs with search and replay |
+| | M9 · Autocomplete & AI | Command bar, history, AI command generation (bring your own Claude API key) |
+| | M10 · Import/export | `~/.ssh`, CSV, PuTTY, MobaXterm, SecureCRT |
+| | M11 · Security | App lock, Secure Enclave keys, FIDO2 |
+| | M12 · Sync & vaults | Multiple vaults, end-to-end encrypted folder sync |
+| | M13 · Teams | CloudKit team vaults, terminal sharing |
+| | M14 · Cloud integrations | AWS, DigitalOcean, Azure |
+| | M15 · Distribution | Signing, notarization, DMG |
+
+## Design docs
+
+- [Termius feature study](docs/research/2026-11-06-termius-feature-study.md): what Termius does, feature by feature
+- [Design spec](docs/superpowers/specs/2026-11-06-bowline-design.md): decisions, feature parity matrix, roadmap
+- [M1 plan](docs/superpowers/plans/2026-11-06-bowline-m1-foundation.md): the task-by-task plan for the current milestone
+
+<sub>Bowline is an independent project and is not affiliated with or endorsed by Termius.</sub>
