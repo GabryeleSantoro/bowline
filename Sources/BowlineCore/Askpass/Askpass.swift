@@ -28,7 +28,8 @@ public enum PromptKind: Equatable, Sendable {
     public static func classify(_ prompt: String) -> PromptKind {
         if prompt.contains("Are you sure you want to continue connecting") { return .hostKeyConfirm }
         let last = prompt.split(whereSeparator: \.isNewline).last.map(String.init) ?? prompt
-        if last.hasPrefix("Enter passphrase") { return .passphrase }
+        // ssh-add's retry ("Bad passphrase, try again…") deliberately falls through to `.other`.
+        if last.hasPrefix("Enter passphrase") || last.hasPrefix("Enter same passphrase again") { return .passphrase }
         if let m = last.wholeMatch(of: /(.+)@(.+)'s password: */) {
             return .password(user: String(m.1), host: String(m.2))
         }
@@ -41,16 +42,29 @@ public enum PromptKind: Equatable, Sendable {
 
 /// Decides which prompts the vault answers without asking. A stored password is sent once;
 /// if the server asks again it was wrong, so the retry goes to the user.
+/// A key passphrase is sent to every `.passphrase` prompt: ssh-keygen asks twice when generating,
+/// and ssh-add's retry after a wrong one has different text, classified `.other`.
 public struct AutoAnswerPolicy: Sendable {
-    let connection: ResolvedConnection
+    let connection: ResolvedConnection?
+    let passphrase: String?
     var passwordUsed = false
 
+    /// For ssh sessions: answers the host's password prompt.
     public init(connection: ResolvedConnection) {
         self.connection = connection
+        self.passphrase = nil
+    }
+
+    /// For ssh-keygen / ssh-add: answers key passphrase prompts only.
+    public init(passphrase: String?) {
+        self.connection = nil
+        self.passphrase = passphrase
     }
 
     public mutating func autoAnswer(_ kind: PromptKind) -> String? {
-        guard case let .password(user, host) = kind, !passwordUsed, let password = connection.password else { return nil }
+        if kind == .passphrase { return passphrase }
+        guard case let .password(user, host) = kind, !passwordUsed,
+              let connection, let password = connection.password else { return nil }
         let address = (try? SSHConfig.validAddress(connection.address)) ?? connection.address
         guard host.caseInsensitiveCompare(address) == .orderedSame,
               connection.username == nil || connection.username == user else { return nil }

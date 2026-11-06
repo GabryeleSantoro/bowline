@@ -23,6 +23,12 @@ public struct AskpassEnv: Sendable {
         self.socket = socket
         self.token = token
     }
+
+    /// What ssh, ssh-add and ssh-keygen need in their environment to ask the broker.
+    public var variables: [String: String] {
+        ["SSH_ASKPASS": executable, "SSH_ASKPASS_REQUIRE": "force",
+         "BOWLINE_ASKPASS_SOCK": socket, "BOWLINE_ASKPASS_TOKEN": token]
+    }
 }
 
 public enum Launch {
@@ -38,11 +44,7 @@ public enum Launch {
     }
 
     public static func ssh(configFile: URL, alias: String, askpass: AskpassEnv, base: [String: String]) -> LaunchSpec {
-        var env = terminalEnvironment(base)
-        env["SSH_ASKPASS"] = askpass.executable
-        env["SSH_ASKPASS_REQUIRE"] = "force"
-        env["BOWLINE_ASKPASS_SOCK"] = askpass.socket
-        env["BOWLINE_ASKPASS_TOKEN"] = askpass.token
+        let env = terminalEnvironment(base).merging(askpass.variables) { $1 }
         return LaunchSpec(executable: "/usr/bin/ssh", args: ["-F", configFile.path, alias], environment: env, execName: nil)
     }
 
