@@ -67,3 +67,18 @@ import Testing
     let v = try JSONDecoder().decode(VaultData.self, from: Data(json.utf8))
     #expect(v.hosts.first?.settings == ConnectionSettings())
 }
+
+@Test func groupTreeNestsAndSurfacesCycles() {
+    let root = HostGroup(label: "root")
+    let child = HostGroup(label: "child", parentID: root.id)
+    var a = HostGroup(label: "a")
+    var b = HostGroup(label: "b")
+    a.parentID = b.id
+    b.parentID = a.id
+    let tree = VaultData(groups: [root, child, a, b]).groupTree()
+    #expect(tree.first?.group.label == "root")
+    #expect(tree.first?.children?.map(\.group.label) == ["child"])
+    let all = tree.flatMap { [$0] + ($0.children ?? []) + ($0.children ?? []).flatMap { $0.children ?? [] } }.map(\.group.label)
+    #expect(Set(all) == ["root", "child", "a", "b"])  // cyclic groups still shown, each once
+    #expect(all.count == 4)
+}

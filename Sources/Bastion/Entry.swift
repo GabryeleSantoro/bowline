@@ -9,6 +9,6 @@ enum Entry {
         if env["BASTION_ASKPASS_SOCK"] != nil {
             exit(AskpassClient.main(arguments: CommandLine.arguments, environment: env))
         }
-        print("Bastion")
+        BastionApp.main()
     }
 }

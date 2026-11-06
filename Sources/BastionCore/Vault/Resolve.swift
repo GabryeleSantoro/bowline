@@ -57,3 +57,29 @@ extension VaultData {
         Array(Set(hosts.flatMap(\.tags))).sorted()
     }
 }
+
+public struct GroupNode: Identifiable, Hashable, Sendable {
+    public var group: HostGroup
+    /// `nil` for leaves, so SwiftUI's `OutlineGroup` shows no disclosure arrow.
+    public var children: [GroupNode]?
+    public var id: UUID { group.id }
+}
+
+extension VaultData {
+    /// Groups as a tree sorted by label. Groups unreachable from a root (cycles) become roots, so each shows exactly once.
+    public func groupTree() -> [GroupNode] {
+        let sorted = groups.sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+        let ids = Set(groups.map(\.id))
+        var visited: Set<UUID> = []
+        func node(_ g: HostGroup) -> GroupNode {
+            visited.insert(g.id)
+            let kids = sorted.filter { $0.parentID == g.id && !visited.contains($0.id) }.map(node)
+            return GroupNode(group: g, children: kids.isEmpty ? nil : kids)
+        }
+        var roots = sorted.filter { $0.parentID.map { !ids.contains($0) } ?? true }.map(node)
+        for g in sorted where !visited.contains(g.id) {
+            roots.append(node(g))
+        }
+        return roots
+    }
+}

@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Bastion",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     products: [.executable(name: "Bastion", targets: ["Bastion"])],
     dependencies: [
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", exact: "1.99.1"),
