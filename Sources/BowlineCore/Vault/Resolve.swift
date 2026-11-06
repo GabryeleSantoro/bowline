@@ -4,14 +4,41 @@ extension VaultData {
     public static let defaultPort = 22
 
     /// Per-field inheritance: host first, then each ancestor group nearest-first, then defaults.
+    /// An identity counts at the level that picks it, filling that level's empty fields.
     public func resolve(_ host: Host) -> ResolvedConnection {
-        let chain = [host.settings] + ancestors(of: host.groupID).map(\.settings)
+        let chain = ([host.settings] + ancestors(of: host.groupID).map(\.settings)).map(expandIdentity)
+        let keyID = chain.lazy.compactMap(\.keyID).first
         return ResolvedConnection(
             address: host.address,
             port: chain.lazy.compactMap(\.port).first ?? Self.defaultPort,
             username: chain.lazy.compactMap(\.username).first,
-            password: chain.lazy.compactMap(\.password).first
+            password: chain.lazy.compactMap(\.password).first,
+            key: keyID.flatMap { id in keys.first { $0.id == id } }
         )
+    }
+
+    func expandIdentity(_ s: ConnectionSettings) -> ConnectionSettings {
+        guard let id = s.identityID, let identity = identities.first(where: { $0.id == id }) else { return s }
+        var e = s
+        e.username = s.username ?? identity.username
+        e.password = s.password ?? identity.password
+        e.keyID = s.keyID ?? identity.keyID
+        return e
+    }
+
+    /// Deletes a key and every reference to it.
+    public mutating func removeKey(_ id: UUID) {
+        keys.removeAll { $0.id == id }
+        for i in hosts.indices where hosts[i].settings.keyID == id { hosts[i].settings.keyID = nil }
+        for i in groups.indices where groups[i].settings.keyID == id { groups[i].settings.keyID = nil }
+        for i in identities.indices where identities[i].keyID == id { identities[i].keyID = nil }
+    }
+
+    /// Deletes an identity and every reference to it.
+    public mutating func removeIdentity(_ id: UUID) {
+        identities.removeAll { $0.id == id }
+        for i in hosts.indices where hosts[i].settings.identityID == id { hosts[i].settings.identityID = nil }
+        for i in groups.indices where groups[i].settings.identityID == id { groups[i].settings.identityID = nil }
     }
 
     /// The group and its parents, nearest first. Stops at a cycle or a dangling parent.

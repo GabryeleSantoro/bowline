@@ -59,3 +59,10 @@ private let sample = VaultData(hosts: [Host(label: "prod-web", address: "10.0.0.
     #expect(try previous.load() == sample)
     #expect(try f.store().load() == VaultData())
 }
+
+@Test func decodesM1VaultWithoutKeys() throws {
+    let json = #"{"version":1,"groups":[],"hosts":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","label":"a","address":"a.com","tags":[],"settings":{"port":2222}}]}"#
+    let v = try JSONDecoder().decode(VaultData.self, from: Data(json.utf8))
+    #expect(v.hosts.count == 1 && v.hosts[0].settings.port == 2222 && v.hosts[0].settings.keyID == nil)
+    #expect(v.keys.isEmpty && v.identities.isEmpty)
+}
