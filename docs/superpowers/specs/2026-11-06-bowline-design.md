@@ -1,4 +1,4 @@
-# Bastion — a native macOS Termius-class SSH client
+# Bowline — a native macOS Termius-class SSH client
 
 Date: 2026-11-06 · Status: draft for review · Feature source: `docs/research/2026-11-06-termius-feature-study.md`
 
@@ -6,7 +6,7 @@ Date: 2026-11-06 · Status: draft for review · Feature source: `docs/research/2
 
 Build a native macOS SSH client with feature parity with Termius desktop (the full list is in the study). It should feel like a Mac app: fast, small, keyboard-driven, and with no Electron. The vault (hosts, groups, keys, identities, snippets, forwards, known hosts) is the product. The terminal, SFTP, workspaces and AI are surfaces on top of it.
 
-"Bastion" is a working name (my call). The name, icons and copy are original. Nothing is copied from Termius branding.
+"Bowline" (renamed from the working name "Bastion" on 2026-11-06, which collides with OVHcloud's open-source SSH gateway "The Bastion" and with Azure Bastion). The name, icon and copy are original. Nothing is copied from Termius branding.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -30,13 +30,13 @@ Build a native macOS SSH client with feature parity with Termius desktop (the fu
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | **Swift 6 + SwiftUI (AppKit where needed), macOS 15+**, built as a SwiftPM package (`BastionCore` library + `Bastion` executable), with an `.app` bundled by script | Native. `@Observable` needs macOS 14; SwiftUI search focus needs 15. SwiftPM avoids a hand-maintained `.xcodeproj` |
+| D1 | **Swift 6 + SwiftUI (AppKit where needed), macOS 15+**, built as a SwiftPM package (`BowlineCore` library + `Bowline` executable), with an `.app` bundled by script | Native. `@Observable` needs macOS 14; SwiftUI search focus needs 15. SwiftPM avoids a hand-maintained `.xcodeproj` |
 | D2 | **Terminal emulator: SwiftTerm, pinned `exact: "1.99.1"`** | Mature, MIT, actively maintained (xterm, 256/truecolor, mouse, OSC 52, sixel/kitty graphics, Option-as-Meta, search, minimum contrast). Upgrade path: libghostty, which Termius iOS adopted in Oct 2026 |
 | D3 | **Transport: orchestrate the system OpenSSH (`/usr/bin/ssh`, 10.3p1) in a PTY instead of embedding an SSH library** | One binary already gives us every key type, certificates, sk keys, ProxyJump chains, agent/X11 forwarding, -L/-R/-D, known_hosts, keyboard-interactive/2FA, ControlMaster reuse, and mlkem768x25519 post-quantum KEX by default. Embedding libssh2 (Termius's choice) means re-implementing all of that |
-| D4 | **A generated per-session `ssh_config` (`ssh -F <file>`)**. Every host and jump hop becomes a `Host bastion-<uuid>` block. The user's `~/.ssh/config` is not read (it can be imported instead) | Deterministic, testable with `ssh -G`. Jump hops carry their own users and ports |
+| D4 | **A generated per-session `ssh_config` (`ssh -F <file>`)**. Every host and jump hop becomes a `Host bowline-<uuid>` block. The user's `~/.ssh/config` is not read (it can be imported instead) | Deterministic, testable with `ssh -G`. Jump hops carry their own users and ports |
 | D5 | **The askpass broker handles all prompts.** `SSH_ASKPASS=<our binary>`, `SSH_ASKPASS_REQUIRE=force`. The binary in askpass mode relays the prompt over a 0700 unix socket to the app, carrying a per-session token. The app auto-answers (stored password or passphrase) or shows a native dialog (host-key confirm, 2FA code, unknown prompt) | Secrets never sit in argv or env. This gives a native host-key UX and supports 2FA |
-| D6 | **Private agent.** At launch the app spawns `ssh-agent -D -a ~/.bastion/run/agent.sock`. Vault keys are loaded with `ssh-add -` over stdin (verified working, including passphrases via askpass). Sessions use `IdentityAgent <sock>` + `IdentityFile <key>.pub` + `IdentitiesOnly yes` | Private keys never touch disk. Agent forwarding forwards *our* agent (Termius parity). Avoids "too many auth failures" |
-| D7 | **ControlMaster per session** (`ControlPath ~/.bastion/run/cm/%C`, `ControlPersist 60`) | SFTP, autocomplete probes, Detect OS and port forwards reuse the authenticated connection with no second login |
+| D6 | **Private agent.** At launch the app spawns `ssh-agent -D -a ~/.bowline/run/agent.sock`. Vault keys are loaded with `ssh-add -` over stdin (verified working, including passphrases via askpass). Sessions use `IdentityAgent <sock>` + `IdentityFile <key>.pub` + `IdentitiesOnly yes` | Private keys never touch disk. Agent forwarding forwards *our* agent (Termius parity). Avoids "too many auth failures" |
+| D7 | **ControlMaster per session** (`ControlPath ~/.bowline/run/cm/%C`, `ControlPersist 60`) | SFTP, autocomplete probes, Detect OS and port forwards reuse the authenticated connection with no second login |
 | D8 | **Vault = one Codable JSON document, sealed with ChaChaPoly**. The 256-bit key lives in the login Keychain. Secrets live *inside* the sealed document. Writes are atomic, and a `.bak` of the previous version is kept | One store, one crypto path, trivially syncable later. Ceiling: whole-file writes; split per record in M12 |
 | D9 | **SFTP = our own SFTP v3 client speaking over `ssh -s … sftp` pipes**, reusing the ControlMaster | No libssh. Testable offline against the local `/usr/libexec/sftp-server`. Same approach as sshfs |
 | D10 | **Sync = E2E-encrypted per-record files in a user-chosen folder** (iCloud Drive by default; Dropbox/Syncthing work too). The vault key is wrapped by a key derived from an encryption password (PBKDF2-HMAC-SHA256, 600k iterations, via CommonCrypto). Teams = CloudKit shared zones with vault keys wrapped to member X25519 keys | No backend to run. Mirrors Termius's E2E model. Ceiling: PBKDF2 rather than Argon2id (no Argon2 in CryptoKit) |
@@ -46,9 +46,9 @@ Build a native macOS SSH client with feature parity with Termius desktop (the fu
 ## 4. Architecture
 
 ```
-Bastion.app (one process, SwiftUI)
+Bowline.app (one process, SwiftUI)
  ├─ AppModel (@Observable): vault, tabs/sessions, selection, prompts
- ├─ BastionCore (pure, unit-tested)
+ ├─ BowlineCore (pure, unit-tested)
  │    Vault/      models, inheritance resolver, VaultStore (sealed JSON), Keychain
  │    SSH/        SSHConfigRenderer, LaunchSpec (argv+env), RuntimePaths
  │    Askpass/    UnixSocket, PromptClassifier, broker protocol
@@ -56,15 +56,15 @@ Bastion.app (one process, SwiftUI)
  │    Import/     ssh_config, known_hosts, CSV, PuTTY, MobaXterm, SecureCRT (M10)
  │    Telnet/     IAC negotiation state machine (M4)
  ├─ children: ssh (PTY, per session) · ssh-agent (1) · ssh -N (per forward)
- │            ssh -s sftp (per SFTP pane) · mosh (optional) · Bastion --askpass
- └─ files: ~/Library/Application Support/Bastion/{vault.sealed, vault.sealed.bak,
-           known_hosts, keys/*.pub, logs/}  ·  ~/.bastion/run/{agent.sock,
+ │            ssh -s sftp (per SFTP pane) · mosh (optional) · Bowline --askpass
+ └─ files: ~/Library/Application Support/Bowline/{vault.sealed, vault.sealed.bak,
+           known_hosts, keys/*.pub, logs/}  ·  ~/.bowline/run/{agent.sock,
            askpass.sock, cm/, sessions/*.conf}   (all 0700/0600)
 ```
 
-Runtime sockets live under `~/.bastion/run`. Unix socket paths are limited to 104 bytes, and `Application Support` paths plus the 40-char `%C` overflow that limit. `RuntimePaths` asserts the limit and falls back to `/tmp/bastion-<uid>` (mode 0700).
+Runtime sockets live under `~/.bowline/run`. Unix socket paths are limited to 104 bytes, and `Application Support` paths plus the 40-char `%C` overflow that limit. `RuntimePaths` asserts the limit and falls back to `/tmp/bowline-<uid>` (mode 0700).
 
-**Prompt flow:** ssh needs input → it execs `Bastion` (askpass mode, detected by `BASTION_ASKPASS_SOCK` in env) → askpass connects to the socket and sends `{"token","prompt"}` → the broker classifies the prompt (`password(user@host)`, `passphrase`, `hostKeyConfirm`, `other`) → it auto-answers once from the vault or shows a dialog → askpass prints the answer on stdout (exit 0), or exits 1 on cancel.
+**Prompt flow:** ssh needs input → it execs `Bowline` (askpass mode, detected by `BOWLINE_ASKPASS_SOCK` in env) → askpass connects to the socket and sends `{"token","prompt"}` → the broker classifies the prompt (`password(user@host)`, `passphrase`, `hostKeyConfirm`, `other`) → it auto-answers once from the vault or shows a dialog → askpass prints the answer on stdout (exit 0), or exits 1 on cancel.
 
 **Settings inheritance:** `Host` and `HostGroup` each carry an all-optional `ConnectionSettings`. Each field resolves to the nearest non-nil value walking host → group → parent group…, then falls back to a built-in default. If the effective identity is set, it fills username, password and key where they are still nil. In the editor, picking an identity clears that level's username, password and key (Termius behaviour).
 
@@ -73,7 +73,7 @@ Runtime sockets live under `~/.bastion/run`. Unix socket paths are limited to 10
 M = milestone (§7). ✚ = something we add beyond Termius. ⇄ = deliberate replacement.
 
 ### Vault & organisation
-| Termius feature | Bastion approach | M |
+| Termius feature | Bowline approach | M |
 |---|---|---|
 | Hosts: label, address, port, username, password, tags, group | `Host` model + editor form (auto-save) | 1 |
 | Nested groups with per-parameter inheritance | `HostGroup.parentID` + resolver | 1 |
@@ -90,7 +90,7 @@ M = milestone (§7). ✚ = something we add beyond Termius. ⇄ = deliberate rep
 | Multiple vaults (local/personal/team), vault filter, move/copy between vaults | `Vault` container, `vaultID` on every entity. A local vault is never synced | 12 |
 
 ### Keychain & auth
-| Termius feature | Bastion approach | M |
+| Termius feature | Bowline approach | M |
 |---|---|---|
 | Generate Ed25519/ECDSA/RSA (+passphrase, save passphrase) | `ssh-keygen -t … -N … -f <tmpdir 0700>`, read, store in vault, shred tmp | 2 |
 | ML-DSA keys | ⇄ Not supported by Apple OpenSSH 10.3 (`ssh -Q key` has no mldsa). Offered when the detected `ssh` lists it | 2 |
@@ -106,15 +106,15 @@ M = milestone (§7). ✚ = something we add beyond Termius. ⇄ = deliberate rep
 | Agent forwarding (built-in agent) | `ForwardAgent yes` + D6 private agent | 4 |
 
 ### Connections
-| Termius feature | Bastion approach | M |
+| Termius feature | Bowline approach | M |
 |---|---|---|
 | SSH sessions in tabs | SwiftTerm `LocalProcessTerminalView` running `ssh -F` | 1 |
 | Local terminal (Cmd+L), shell path setting | Login shell (`$SHELL`, execName `-zsh`); path in Settings | 1 |
-| Host chains (multi-hop, group-level) | `ProxyJump bastion-<hop1>,bastion-<hop2>`; every hop's block rendered with its own resolved settings | 4 |
-| Proxy SOCKS5 / HTTP (+credentials) | `ProxyCommand /usr/bin/nc -X 5\|connect -x host:port %h %p`. Ceiling: macOS `nc` has no proxy-password support → for authenticated proxies, a built-in ✚ Swift relay (`Bastion --proxy` subcommand doing SOCKS5/HTTP CONNECT auth over stdio) | 4 |
+| Host chains (multi-hop, group-level) | `ProxyJump bowline-<hop1>,bowline-<hop2>`; every hop's block rendered with its own resolved settings | 4 |
+| Proxy SOCKS5 / HTTP (+credentials) | `ProxyCommand /usr/bin/nc -X 5\|connect -x host:port %h %p`. Ceiling: macOS `nc` has no proxy-password support → for authenticated proxies, a built-in ✚ Swift relay (`Bowline --proxy` subcommand doing SOCKS5/HTTP CONNECT auth over stdio) | 4 |
 | Environment variables | `SetEnv KEY=VALUE` (server must `AcceptEnv`; documented) | 4 |
 | Startup snippet | Typed into the PTY after the first output (i.e. after login). Uses the snippet's text | 7 |
-| Mosh (custom server command, port range) | Detect `mosh` (`/opt/homebrew/bin`, `/usr/local/bin`). Run `mosh --ssh="ssh -F <conf>" --server="<cmd>" bastion-<id>` | 4 |
+| Mosh (custom server command, port range) | Detect `mosh` (`/opt/homebrew/bin`, `/usr/local/bin`). Run `mosh --ssh="ssh -F <conf>" --server="<cmd>" bowline-<id>` | 4 |
 | Telnet | ✚ Native NWConnection + Core IAC state machine (ECHO, SGA, NAWS, TTYPE) — macOS has no telnet binary | 4 |
 | Serial (port, baud, data/stop bits, parity, flow control; Cmd+Opt+S) | POSIX `termios` on `/dev/cu.*`. Introduces the `TerminalTransport` protocol (the second non-PTY transport after Telnet) | 4 |
 | Auto-reconnect + reconnect prompt | On exit ≠ 0 or 255 with network loss: overlay "Disconnected — Reconnect (⏎)" and an optional auto-retry with backoff (1, 2, 4… 30 s) | 1 (manual) / 4 (auto) |
@@ -125,7 +125,7 @@ M = milestone (§7). ✚ = something we add beyond Termius. ⇄ = deliberate rep
 | Charsets / emulation types (xterm, linux, vt100) | `TERM` per host (xterm-256color default). Charset ⇄ UTF-8 only, with a documented ceiling (SwiftTerm is UTF-8). Legacy codepages via `luit` if installed | 4 |
 
 ### Terminal
-| Termius feature | Bastion approach | M |
+| Termius feature | Bowline approach | M |
 |---|---|---|
 | Themes (40+), follow OS | Bundled JSON palettes under permissive licences (Dracula, Nord, Gruvbox, Catppuccin ×4, Tokyo Night, Solarized, One Dark/Light, Rosé Pine ×3, Kanagawa ×3, Everforest, Flexoki, Ayu ×3, Monokai, Material…). Separate light/dark choice. ✚ Import `.itermcolors` | 3 |
 | Per-host/group theme & font size | `ConnectionSettings.themeName/fontSize` (inherited) | 3 |
@@ -142,7 +142,7 @@ M = milestone (§7). ✚ = something we add beyond Termius. ⇄ = deliberate rep
 | Undocumented Termius behaviours | Decided in §6 | 3 |
 
 ### Productivity
-| Termius feature | Bastion approach | M |
+| Termius feature | Bowline approach | M |
 |---|---|---|
 | Snippet PASTE / RUN, double-click to run | Side panel + palette | 7 |
 | Run on multiple hosts (new workspace), save targets | Target picker → workspace with one pane per host; `savedTargetIDs` on the snippet | 7 |
@@ -158,7 +158,7 @@ M = milestone (§7). ✚ = something we add beyond Termius. ⇄ = deliberate rep
 | Shell history import | Parse `~/.zsh_history`, `~/.bash_history` | 9 |
 
 ### SFTP
-| Termius feature | Bastion approach | M |
+| Termius feature | Bowline approach | M |
 |---|---|---|
 | Dual-pane (local/remote, any host per pane) | SFTP tab with two `FileBrowser` panes; local uses FileManager | 5 |
 | Path bar, refresh, show hidden | Editable path field; Cmd+R; Cmd+Shift+. | 5 |
@@ -169,7 +169,7 @@ M = milestone (§7). ✚ = something we add beyond Termius. ⇄ = deliberate rep
 | ✚ Bookmarked remote paths | Per-host bookmark list | 5 |
 
 ### Port forwarding
-| Termius feature | Bastion approach | M |
+| Termius feature | Bowline approach | M |
 |---|---|---|
 | Local / Remote / Dynamic rules with wizard or form | `PortForward` model; single form with a type picker | 6 |
 | Start/stop (double-click), shows `ssh -L/-R/-D` equivalent | `ssh -F <conf> -N -o ExitOnForwardFailure=yes -L …` child process per rule; live status | 6 |
@@ -177,7 +177,7 @@ M = milestone (§7). ✚ = something we add beyond Termius. ⇄ = deliberate rep
 | ✚ Auto-start on launch, ✚ port-in-use precheck | `autoStart` flag; `bind()` test before launch | 6 |
 
 ### Sync, teams, cloud
-| Termius feature | Bastion approach | M |
+| Termius feature | Bowline approach | M |
 |---|---|---|
 | E2E-encrypted personal vault sync across devices | D10 folder sync, per-record sealed files, last-writer-wins by `updatedAt`, tombstones | 12 |
 | Encryption password, lost-password = unrecoverable | PBKDF2 → wrap the vault key. Explicit warning in the UI | 12 |
@@ -190,7 +190,7 @@ M = milestone (§7). ✚ = something we add beyond Termius. ⇄ = deliberate rep
 | 2FA, SSO, device management, SOC2 | ⇄ Non-goal (no accounts) | — |
 
 ### Import / export / security / app
-| Termius feature | Bastion approach | M |
+| Termius feature | Bowline approach | M |
 |---|---|---|
 | Import ~/.ssh (config incl. Include, ProxyJump→chain, keys, known_hosts) | Parser + resolve each alias with `ssh -G` for exact semantics. ProxyCommand reported as skipped (parity). ✚ `Local/Remote/DynamicForward` → rules | 10 |
 | Import CSV (template), PuTTY (.reg), MobaXterm (.mobaconf), SecureCRT (.xml) | One parser each, producing `ImportPreview` (checkbox list) → commit | 10 |
@@ -206,7 +206,7 @@ Keep-alive: 30 s × 3. Backspace sends DEL (`^?`), with a per-host `^H` option. 
 
 ## 7. Roadmap
 
-Each milestone is a shippable app. A detailed task plan is written when its milestone starts (M1's plan exists now: `docs/superpowers/plans/2026-11-06-bastion-m1-foundation.md`).
+Each milestone is a shippable app. A detailed task plan is written when its milestone starts (M1's plan exists now: `docs/superpowers/plans/2026-11-06-bowline-m1-foundation.md`).
 
 | M | Name | Ships | Acceptance (headline) |
 |---|---|---|---|

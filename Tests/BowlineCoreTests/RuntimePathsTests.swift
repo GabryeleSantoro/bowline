@@ -1,12 +1,12 @@
 import Foundation
 import Testing
-@testable import BastionCore
+@testable import BowlineCore
 
-@Test func shortHomeUsesDotBastion() {
+@Test func shortHomeUsesDotBowline() {
     let p = RuntimePaths.make(home: URL(filePath: "/Users/al"), support: URL(filePath: "/s"), uid: 501)
-    #expect(p.run.path == "/Users/al/.bastion/run")
-    #expect(p.askpassSocket.path == "/Users/al/.bastion/run/askpass.sock")
-    #expect(p.controlDir.path == "/Users/al/.bastion/run/cm")
+    #expect(p.run.path == "/Users/al/.bowline/run")
+    #expect(p.askpassSocket.path == "/Users/al/.bowline/run/askpass.sock")
+    #expect(p.controlDir.path == "/Users/al/.bowline/run/cm")
     #expect(p.vault.path == "/s/vault.sealed")
     #expect(p.vaultBackup.path == "/s/vault.sealed.bak")
 }
@@ -14,7 +14,7 @@ import Testing
 @Test func longHomeFallsBackToTmp() {
     let home = URL(filePath: "/Users/" + String(repeating: "x", count: 40))
     let p = RuntimePaths.make(home: home, support: URL(filePath: "/s"), uid: 501)
-    #expect(p.run.path == "/tmp/bastion-501")
+    #expect(p.run.path == "/tmp/bowline-501")
 }
 
 @Test func prepareCreatesPrivateDirs() throws {

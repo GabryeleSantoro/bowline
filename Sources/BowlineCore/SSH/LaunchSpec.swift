@@ -41,8 +41,8 @@ public enum Launch {
         var env = terminalEnvironment(base)
         env["SSH_ASKPASS"] = askpass.executable
         env["SSH_ASKPASS_REQUIRE"] = "force"
-        env["BASTION_ASKPASS_SOCK"] = askpass.socket
-        env["BASTION_ASKPASS_TOKEN"] = askpass.token
+        env["BOWLINE_ASKPASS_SOCK"] = askpass.socket
+        env["BOWLINE_ASKPASS_TOKEN"] = askpass.token
         return LaunchSpec(executable: "/usr/bin/ssh", args: ["-F", configFile.path, alias], environment: env, execName: nil)
     }
 

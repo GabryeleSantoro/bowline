@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 import Testing
-@testable import BastionCore
+@testable import BowlineCore
 
 private struct Fixture {
     let dir = FileManager.default.temporaryDirectory.appending(path: "vault-\(UUID().uuidString)")

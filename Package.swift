@@ -2,18 +2,18 @@
 import PackageDescription
 
 let package = Package(
-    name: "Bastion",
+    name: "Bowline",
     platforms: [.macOS(.v15)],
-    products: [.executable(name: "Bastion", targets: ["Bastion"])],
+    products: [.executable(name: "Bowline", targets: ["Bowline"])],
     dependencies: [
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", exact: "1.99.1"),
     ],
     targets: [
-        .target(name: "BastionCore"),
+        .target(name: "BowlineCore"),
         .executableTarget(
-            name: "Bastion",
-            dependencies: ["BastionCore", .product(name: "SwiftTerm", package: "SwiftTerm")]
+            name: "Bowline",
+            dependencies: ["BowlineCore", .product(name: "SwiftTerm", package: "SwiftTerm")]
         ),
-        .testTarget(name: "BastionCoreTests", dependencies: ["BastionCore"]),
+        .testTarget(name: "BowlineCoreTests", dependencies: ["BowlineCore"]),
     ]
 )

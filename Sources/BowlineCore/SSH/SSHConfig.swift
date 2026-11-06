@@ -8,7 +8,7 @@ public enum ConfigError: Error, Equatable {
 /// validated against allow-lists: a newline in a username would otherwise inject directives.
 public enum SSHConfig {
     public static func alias(for id: UUID) -> String {
-        "bastion-" + id.uuidString.lowercased()
+        "bowline-" + id.uuidString.lowercased()
     }
 
     public static func render(_ c: ResolvedConnection, alias: String, paths: RuntimePaths) throws -> String {

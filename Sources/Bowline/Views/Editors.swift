@@ -1,4 +1,4 @@
-import BastionCore
+import BowlineCore
 import SwiftUI
 
 /// Port/username/password fields shared by host and group editors. Empty = inherit.
@@ -26,6 +26,26 @@ private struct CredentialFields: View {
 
     private func optional(_ key: WritableKeyPath<ConnectionSettings, String?>) -> Binding<String> {
         Binding(get: { settings[keyPath: key] ?? "" }, set: { settings[keyPath: key] = $0.isEmpty ? nil : $0 })
+    }
+}
+
+private struct SheetTitle: View {
+    let title: String
+    let subtitle: String?
+
+    init(_ title: String, subtitle: String?) {
+        self.title = title
+        self.subtitle = subtitle
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title).font(.title3.weight(.semibold))
+            if let subtitle { Text(subtitle).foregroundStyle(.secondary).lineLimit(1) }
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 18)
     }
 }
 
@@ -63,6 +83,7 @@ struct HostEditor: View {
     var body: some View {
         let fields = CredentialFields(settings: $host.settings, inherited: inherited, portText: $portText)
         VStack(spacing: 0) {
+            SheetTitle(draft.isNew ? "New host" : "Edit host", subtitle: draft.isNew ? nil : draft.host.displayName)
             Form {
                 Section {
                     TextField("Address", text: $host.address, prompt: Text("hostname or IP"))
@@ -76,7 +97,7 @@ struct HostEditor: View {
                     }
                     TextField("Tags", text: $tagsText, prompt: Text("comma separated"))
                 }
-                Section("SSH") { fields }
+                Section("Connection") { fields }
             }
             .formStyle(.grouped)
             HStack {
@@ -115,6 +136,7 @@ struct GroupEditor: View {
     var body: some View {
         let fields = CredentialFields(settings: $group.settings, inherited: nil, portText: $portText)
         VStack(spacing: 0) {
+            SheetTitle(draft.isNew ? "New group" : "Edit group", subtitle: draft.isNew ? nil : draft.group.label)
             Form {
                 Section {
                     TextField("Name", text: $group.label, prompt: Text("Production"))

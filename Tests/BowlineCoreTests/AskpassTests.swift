@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import BastionCore
+@testable import BowlineCore
 
 @Test func classifiesPrompts() {
     #expect(PromptKind.classify("root@10.0.0.1's password: ") == .password(user: "root", host: "10.0.0.1"))
@@ -38,7 +38,7 @@ import Testing
     #expect(none.autoAnswer(.password(user: "u", host: "x")) == nil)
 }
 
-private func socketPath() -> String { "/tmp/bastion-test-\(UUID().uuidString.prefix(8)).sock" }
+private func socketPath() -> String { "/tmp/bowline-test-\(UUID().uuidString.prefix(8)).sock" }
 
 @Test func socketRoundTrip() throws {
     let path = socketPath()
@@ -56,12 +56,12 @@ private func socketPath() -> String { "/tmp/bastion-test-\(UUID().uuidString.pre
     let path = socketPath()
     let server = try AskpassServer(path: path) { req in AskpassResponse(answer: req.prompt == "yes?" ? "yes" : nil) }
     defer { server.stop() }
-    let env = ["BASTION_ASKPASS_SOCK": path, "BASTION_ASKPASS_TOKEN": "t"]
+    let env = ["BOWLINE_ASKPASS_SOCK": path, "BOWLINE_ASKPASS_TOKEN": "t"]
     var printed: [String] = []
-    #expect(AskpassClient.main(arguments: ["Bastion", "yes?"], environment: env) { printed.append($0) } == 0)
+    #expect(AskpassClient.main(arguments: ["Bowline", "yes?"], environment: env) { printed.append($0) } == 0)
     #expect(printed == ["yes"])
-    #expect(AskpassClient.main(arguments: ["Bastion", "no?"], environment: env) { printed.append($0) } == 1)
-    #expect(AskpassClient.main(arguments: ["Bastion", "x"], environment: ["BASTION_ASKPASS_SOCK": "/tmp/nope.sock"]) { printed.append($0) } == 1)
+    #expect(AskpassClient.main(arguments: ["Bowline", "no?"], environment: env) { printed.append($0) } == 1)
+    #expect(AskpassClient.main(arguments: ["Bowline", "x"], environment: ["BOWLINE_ASKPASS_SOCK": "/tmp/nope.sock"]) { printed.append($0) } == 1)
     #expect(printed == ["yes"])
 }
 

@@ -1,18 +1,19 @@
 import AppKit
-import BastionCore
+import BowlineCore
 import SwiftUI
 
-struct BastionApp: App {
+struct BowlineApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = AppModel.shared
 
     var body: some Scene {
-        Window("Bastion", id: "main") {
+        Window("Bowline", id: "main") {
             RootView()
                 .environment(model)
                 .frame(minWidth: 860, minHeight: 520)
         }
-        .commands { BastionCommands(model: model) }
+        .windowStyle(.hiddenTitleBar) // the tab strip lives in the title bar
+        .commands { BowlineCommands(model: model) }
 
         Settings {
             SettingsView()
@@ -35,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let live = AppModel.shared.sessions.filter { $0.state == .running }.count
         guard live > 0 else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = "Quit Bastion?"
+        alert.messageText = "Quit Bowline?"
         alert.informativeText = live == 1 ? "1 session is still connected and will be closed."
                                           : "\(live) sessions are still connected and will be closed."
         alert.addButton(withTitle: "Quit")
@@ -48,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-struct BastionCommands: Commands {
+struct BowlineCommands: Commands {
     let model: AppModel
 
     var body: some Commands {

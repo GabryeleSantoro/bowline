@@ -1,8 +1,8 @@
 import AppKit
-import BastionCore
+import BowlineCore
 import Observation
 
-typealias Host = BastionCore.Host
+typealias Host = BowlineCore.Host
 
 enum TabSelection: Hashable {
     case vault
@@ -133,7 +133,7 @@ final class AppModel {
     // MARK: Sessions & tabs
 
     func connect(_ host: Host) {
-        let session = TerminalSession(title: host.label.isEmpty ? host.address : host.label, hostID: host.id,
+        let session = TerminalSession(title: host.displayName, hostID: host.id,
                                       kind: .ssh(vault.resolve(host), alias: SSHConfig.alias(for: host.id)), model: self)
         open(session)
     }

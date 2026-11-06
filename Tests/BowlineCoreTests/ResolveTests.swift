@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import BastionCore
+@testable import BowlineCore
 
 @Test func hostOverridesGroupPerField() {
     let g = HostGroup(label: "prod", settings: .init(port: 2222, username: "ubuntu"))

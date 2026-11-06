@@ -104,9 +104,9 @@ public enum AskpassClient {
     /// Entry point when ssh runs our binary as `SSH_ASKPASS`. Prints the answer and returns 0, or returns 1.
     public static func main(arguments: [String], environment: [String: String],
                             output: (String) -> Void = { print($0) }) -> Int32 {
-        guard let socket = environment["BASTION_ASKPASS_SOCK"] else { return 1 }
+        guard let socket = environment["BOWLINE_ASKPASS_SOCK"] else { return 1 }
         let prompt = arguments.dropFirst().joined(separator: " ")
-        let token = environment["BASTION_ASKPASS_TOKEN"] ?? ""
+        let token = environment["BOWLINE_ASKPASS_TOKEN"] ?? ""
         guard let answer = try? request(.init(token: token, prompt: prompt), socketPath: socket).answer else {
             return 1
         }

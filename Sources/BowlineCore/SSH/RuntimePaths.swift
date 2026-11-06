@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where Bastion keeps its files. Sockets live under `run`, whose path must stay short:
+/// Where Bowline keeps its files. Sockets live under `run`, whose path must stay short:
 /// a unix socket path is capped at 103 bytes, and OpenSSH appends a 17-char temp suffix
 /// to `ControlPath` (`<run>/cm/<40-hex %C>`).
 public struct RuntimePaths: Sendable, Equatable {
@@ -22,14 +22,14 @@ public struct RuntimePaths: Sendable, Equatable {
     static let maxRunPathLength = 103 - "/cm/".count - 40 - 17
 
     public static func make(home: URL, support: URL, uid: UInt32) -> RuntimePaths {
-        let preferred = home.appending(path: ".bastion/run")
-        let run = preferred.path.utf8.count <= maxRunPathLength ? preferred : URL(filePath: "/tmp/bastion-\(uid)")
+        let preferred = home.appending(path: ".bowline/run")
+        let run = preferred.path.utf8.count <= maxRunPathLength ? preferred : URL(filePath: "/tmp/bowline-\(uid)")
         return RuntimePaths(support: support, run: run)
     }
 
     public static var standard: RuntimePaths {
         let fm = FileManager.default
-        let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Bastion")
+        let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Bowline")
         return make(home: fm.homeDirectoryForCurrentUser, support: support, uid: getuid())
     }
 

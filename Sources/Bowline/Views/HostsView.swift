@@ -1,5 +1,5 @@
 import AppKit
-import BastionCore
+import BowlineCore
 import SwiftUI
 
 enum SidebarItem: Hashable {
@@ -20,15 +20,19 @@ struct HostsView: View {
 
     private var hosts: [Host] {
         model.vault.hosts(inGroup: sidebar?.groupID, query: query, tags: tagFilter)
-            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
     }
 
     var body: some View {
-        NavigationSplitView {
+        HStack(spacing: 0) {
             sidebarList
-                .navigationSplitViewColumnWidth(min: 180, ideal: 220)
-        } detail: {
-            hostList
+                .frame(width: 220)
+            Divider()
+            VStack(spacing: 0) {
+                header
+                Divider()
+                hostList
+            }
         }
         .onChange(of: model.searchFocusRequest) { searchFocused = true }
         .confirmationDialog(pendingDelete.count == 1 ? "Delete this host?" : "Delete \(pendingDelete.count) hosts?",
@@ -48,11 +52,18 @@ struct HostsView: View {
     private var sidebarList: some View {
         List(selection: $sidebar) {
             Label("All Hosts", systemImage: "server.rack")
+                .badge(model.vault.hosts.count)
                 .tag(SidebarItem.all)
                 .dropDestination(for: String.self) { items, _ in drop(items, into: nil) }
             Section("Groups") {
+                if model.vault.groups.isEmpty {
+                    Button { newGroup() } label: { Label("New Group", systemImage: "plus") }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                }
                 OutlineGroup(model.vault.groupTree(), children: \.children) { node in
                     Label(node.group.label, systemImage: "folder")
+                        .badge(model.vault.hosts(inGroup: node.id, query: "", tags: []).count)
                         .tag(SidebarItem.group(node.id))
                         .dropDestination(for: String.self) { items, _ in drop(items, into: node.id) }
                         .contextMenu { groupMenu(node.group) }
@@ -63,7 +74,7 @@ struct HostsView: View {
                     ForEach(model.vault.allTags, id: \.self) { tag in
                         Toggle(isOn: Binding(get: { tagFilter.contains(tag) },
                                              set: { if $0 { tagFilter.insert(tag) } else { tagFilter.remove(tag) } })) {
-                            Label(tag, systemImage: "tag")
+                            Text(tag)
                         }
                         .toggleStyle(.checkbox)
                         .contextMenu {
@@ -73,6 +84,7 @@ struct HostsView: View {
                 }
             }
         }
+        .listStyle(.sidebar)
     }
 
     @ViewBuilder
@@ -104,14 +116,71 @@ struct HostsView: View {
 
     // MARK: Hosts
 
+    private var header: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(sidebarTitle).font(.title3.weight(.semibold)).lineLimit(1)
+                Text(countText).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Spacer(minLength: 12)
+            searchField.frame(maxWidth: 260)
+            Menu {
+                Button("New Host") { newHost(in: sidebar?.groupID) }
+                Button("New Group") { newGroup() }
+            } label: {
+                Label("New Host", systemImage: "plus")
+            } primaryAction: {
+                newHost(in: sidebar?.groupID)
+            }
+            .fixedSize()
+            .help("New host (⌘N) · New group (⇧⌘N)")
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 54)
+    }
+
+    private var countText: String {
+        let total = model.vault.hosts(inGroup: sidebar?.groupID, query: "", tags: []).count
+        let noun = total == 1 ? "host" : "hosts"
+        return hosts.count == total ? "\(total) \(noun)" : "\(hosts.count) of \(total) \(noun)"
+    }
+
+    /// ⌘T focuses this; Return connects to the top match, Escape clears.
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search hosts", text: $query)
+                .textFieldStyle(.plain)
+                .focused($searchFocused)
+                .onSubmit { if !query.isEmpty, let host = hosts.first { model.connect(host) } }
+                .onExitCommand { query = ""; searchFocused = false }
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.tertiary)
+                    .help("Clear search")
+            } else {
+                Text("⌘T").font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 9)
+        .frame(height: 28)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7)
+            .strokeBorder(searchFocused ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1.5))
+        .animation(.easeOut(duration: 0.15), value: searchFocused)
+    }
+
     private var hostList: some View {
         List(selection: $selectedHosts) {
             ForEach(hosts) { host in
-                HostRow(host: host, resolved: model.vault.resolve(host))
+                HostRow(host: host, resolved: model.vault.resolve(host),
+                        groupPath: sidebar == .all ? groupPath(host.groupID) : nil) { model.connect(host) }
                     .tag(host.id)
                     .draggable(host.id.uuidString)
             }
         }
+        .listStyle(.inset)
         .contextMenu(forSelectionType: UUID.self) { ids in
             hostMenu(ids)
         } primaryAction: { ids in
@@ -121,38 +190,39 @@ struct HostsView: View {
             if hosts.isEmpty {
                 if model.vault.hosts.isEmpty {
                     ContentUnavailableView {
-                        Label("No Hosts", systemImage: "server.rack")
+                        Label("No hosts yet", systemImage: "server.rack")
                     } description: {
-                        Text("Add a server to connect to it over SSH.")
+                        Text("Add a server to connect over SSH, or open a shell on this Mac.")
+                    } actions: {
+                        HStack {
+                            Button("New Host") { newHost(in: sidebar?.groupID) }
+                                .buttonStyle(.borderedProminent)
+                            Button("Local Terminal") { model.openLocalTerminal() }
+                        }
+                        .controlSize(.large)
+                    }
+                } else if !query.isEmpty || !tagFilter.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                } else {
+                    ContentUnavailableView {
+                        Label("Empty group", systemImage: "folder")
+                    } description: {
+                        Text("Drag hosts here, or add a new one.")
                     } actions: {
                         Button("New Host") { newHost(in: sidebar?.groupID) }
                     }
-                } else {
-                    ContentUnavailableView.search
-                }
-            }
-        }
-        .searchable(text: $query, placement: .toolbar, prompt: "Search hosts")
-        .searchFocused($searchFocused)
-        .navigationTitle(sidebarTitle)
-        .toolbar {
-            ToolbarItemGroup {
-                Button { connect(selectedHosts) } label: { Label("Connect", systemImage: "play.fill") }
-                    .disabled(selectedHosts.isEmpty)
-                    .help("Connect to the selected hosts")
-                Menu {
-                    Button("New Host") { newHost(in: sidebar?.groupID) }
-                    Button("New Group") { model.groupDraft = .init(group: HostGroup(label: "", parentID: sidebar?.groupID), isNew: true) }
-                } label: {
-                    Label("Add", systemImage: "plus")
                 }
             }
         }
     }
 
-    private var sidebarTitle: String {
-        guard let id = sidebar?.groupID else { return "All Hosts" }
+    private func groupPath(_ id: UUID?) -> String? {
+        guard let id else { return nil }
         return model.vault.ancestors(of: id).reversed().map(\.label).joined(separator: " / ")
+    }
+
+    private var sidebarTitle: String {
+        groupPath(sidebar?.groupID) ?? "All Hosts"
     }
 
     @ViewBuilder
@@ -181,37 +251,68 @@ struct HostsView: View {
     private func newHost(in groupID: UUID?) {
         model.hostDraft = .init(host: Host(label: "", address: "", groupID: groupID), isNew: true)
     }
+
+    private func newGroup() {
+        model.groupDraft = .init(group: HostGroup(label: "", parentID: sidebar?.groupID), isNew: true)
+    }
+}
+
+extension Host {
+    var displayName: String { label.isEmpty ? address : label }
 }
 
 private struct HostRow: View {
     let host: Host
     let resolved: ResolvedConnection
+    let groupPath: String?
+    let connect: () -> Void
+    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "terminal.fill")
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 7))
+        HStack(spacing: 12) {
+            Image(systemName: "server.rack")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 32, height: 32)
+                .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 2) {
-                Text(host.label.isEmpty ? host.address : host.label).font(.headline)
-                Text(subtitle).font(.callout).foregroundStyle(.secondary)
+                Text(host.displayName)
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(target).monospacedDigit()
+                    if let groupPath {
+                        Text("·")
+                        Label(groupPath, systemImage: "folder").labelStyle(.titleAndIcon)
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
             }
-            Spacer()
+            Spacer(minLength: 8)
             ForEach(host.tags, id: \.self) { tag in
                 Text(tag)
-                    .font(.caption)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(.quaternary, in: Capsule())
+                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 4))
             }
+            // Always laid out so tags don't shift; only visible on hover.
+            Button("Connect", action: connect)
+                .controlSize(.small)
+                .opacity(hovering ? 1 : 0)
+                .allowsHitTesting(hovering)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
     }
 
-    private var subtitle: String {
+    private var target: String {
         let user = resolved.username.map { "\($0)@" } ?? ""
         let port = resolved.port == VaultData.defaultPort ? "" : ":\(resolved.port)"
-        return "ssh · \(user)\(resolved.address)\(port)"
+        return "\(user)\(resolved.address)\(port)"
     }
 }

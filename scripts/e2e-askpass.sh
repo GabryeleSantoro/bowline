@@ -1,14 +1,14 @@
 #!/bin/sh
-# End-to-end check of the prompt chain: real ssh → Bastion binary in askpass mode → unix-socket broker,
+# End-to-end check of the prompt chain: real ssh → Bowline binary in askpass mode → unix-socket broker,
 # against a throwaway unprivileged sshd on 127.0.0.1:2222. No network, no root, nothing in ~/.ssh touched.
-# Usage: scripts/e2e-askpass.sh [path/to/Bastion]   (needs python3 for the stand-in broker)
+# Usage: scripts/e2e-askpass.sh [path/to/Bowline]   (needs python3 for the stand-in broker)
 set -eu
 cd "$(dirname "$0")/.."
-BIN="$(cd "$(dirname "${1:-.build/debug/Bastion}")" && pwd)/$(basename "${1:-.build/debug/Bastion}")"
-T="$(mktemp -d /tmp/bastion-e2e.XXXXXX)"   # short path: unix sockets cap at 104 bytes
+BIN="$(cd "$(dirname "${1:-.build/debug/Bowline}")" && pwd)/$(basename "${1:-.build/debug/Bowline}")"
+T="$(mktemp -d /tmp/bowline-e2e.XXXXXX)"   # short path: unix sockets cap at 104 bytes
 SSHD_PID=""; BROKER_PID=""
 cleanup() {
-  ssh -F "$T/ssh_config" -O exit bastion-e2e >/dev/null 2>&1 || true
+  ssh -F "$T/ssh_config" -O exit bowline-e2e >/dev/null 2>&1 || true
   for pid in $SSHD_PID $BROKER_PID; do kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; done || true
   rm -rf "$T"
 }
@@ -34,7 +34,7 @@ EOF
 
 # Same shape as SSHConfig.render, plus the test key.
 cat > "$T/ssh_config" <<EOF
-Host bastion-e2e
+Host bowline-e2e
   HostName 127.0.0.1
   Port 2222
   User $(id -un)
@@ -76,8 +76,8 @@ until [ -S "$T/askpass.sock" ] && nc -z 127.0.0.1 2222 2>/dev/null; do
 done
 
 run() {
-  SSH_ASKPASS="$BIN" SSH_ASKPASS_REQUIRE=force BASTION_ASKPASS_SOCK="$T/askpass.sock" BASTION_ASKPASS_TOKEN="${TOKEN:-e2e}" \
-    ssh -F "$T/ssh_config" bastion-e2e "$@" </dev/null
+  SSH_ASKPASS="$BIN" SSH_ASKPASS_REQUIRE=force BOWLINE_ASKPASS_SOCK="$T/askpass.sock" BOWLINE_ASKPASS_TOKEN="${TOKEN:-e2e}" \
+    ssh -F "$T/ssh_config" bowline-e2e "$@" </dev/null
 }
 
 out="$(run echo E2E_OK 2>"$T/ssh1.err")" || { echo "FAIL: first connect"; cat "$T/ssh1.err" "$T/broker.log" "$T/sshd.log"; exit 1; }
@@ -85,15 +85,15 @@ out="$(run echo E2E_OK 2>"$T/ssh1.err")" || { echo "FAIL: first connect"; cat "$
 grep -q "continue connecting" "$T/broker.log" || { echo "FAIL: host-key prompt did not reach the broker"; exit 1; }
 grep -q "Enter passphrase" "$T/broker.log" || { echo "FAIL: passphrase prompt did not reach the broker"; exit 1; }
 [ -s "$T/known_hosts" ] || { echo "FAIL: accepted host key was not saved"; exit 1; }
-echo "ok 1 - host key confirmed + passphrase answered through Bastion askpass"
+echo "ok 1 - host key confirmed + passphrase answered through Bowline askpass"
 
 prompts_before=$(wc -l <"$T/broker.log")
 out="$(run echo AGAIN)"
 [ "$out" = "AGAIN" ] && [ "$(wc -l <"$T/broker.log")" -eq "$prompts_before" ] || { echo "FAIL: reconnect prompted again"; exit 1; }
-ssh -F "$T/ssh_config" -O check bastion-e2e 2>/dev/null || { echo "FAIL: no ControlMaster"; exit 1; }
+ssh -F "$T/ssh_config" -O check bowline-e2e 2>/dev/null || { echo "FAIL: no ControlMaster"; exit 1; }
 echo "ok 2 - second session reuses the ControlMaster, no prompts"
 
-ssh -F "$T/ssh_config" -O exit bastion-e2e >/dev/null 2>&1
+ssh -F "$T/ssh_config" -O exit bowline-e2e >/dev/null 2>&1
 if TOKEN=wrong run echo NOPE >/dev/null 2>&1; then echo "FAIL: unknown token was answered"; exit 1; fi
 echo "ok 3 - broker refuses an unknown token, ssh aborts"
 echo "PASS"

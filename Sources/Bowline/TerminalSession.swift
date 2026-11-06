@@ -1,5 +1,5 @@
 import AppKit
-import BastionCore
+import BowlineCore
 import Observation
 import SwiftTerm
 
@@ -35,6 +35,7 @@ final class TerminalSession: Identifiable {
         let size = UserDefaults.standard.object(forKey: "fontSize") as? Double ?? 13
         view = LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 800, height: 500))
         view.font = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        TerminalTheme.apply(to: view)
         view.processDelegate = self
     }
 
@@ -84,6 +85,30 @@ final class TerminalSession: Identifiable {
         token = nil
         if let configFile { try? FileManager.default.removeItem(at: configFile) }
         configFile = nil
+    }
+}
+
+/// Default palette until per-host themes land (M3): graphite background, softened ANSI colours.
+enum TerminalTheme {
+    static let background = NSColor(hex: 0x15171C)
+    private static let ansi: [UInt32] = [
+        0x1E2128, 0xD9706B, 0x8FBF7F, 0xE2B866, 0x6FA3D9, 0xB48ED6, 0x67B8B0, 0xC5CAD3,
+        0x5A6170, 0xEB8580, 0xA6D394, 0xEFCB84, 0x8DB8E6, 0xC9A6E4, 0x86CEC6, 0xEEF0F4,
+    ]
+
+    @MainActor static func apply(to view: LocalProcessTerminalView) {
+        view.nativeBackgroundColor = background
+        view.nativeForegroundColor = NSColor(hex: 0xD6DAE1)
+        view.caretColor = NSColor(hex: 0xE8B04B)
+        view.selectedTextBackgroundColor = NSColor(hex: 0x34405A)
+        view.installColors(ansi.map { SwiftTerm.Color(red8: UInt16($0 >> 16 & 0xFF), green8: UInt16($0 >> 8 & 0xFF), blue8: UInt16($0 & 0xFF)) })
+    }
+}
+
+extension NSColor {
+    convenience init(hex: UInt32) {
+        self.init(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                  blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }
 }
 
