@@ -90,6 +90,22 @@ public enum KeyTool {
         return "SHA256:" + Data(SHA256.hash(data: blob)).base64EncodedString().trimmingCharacters(in: ["="])
     }
 
+    /// Writes what a session config points at: `<uuid>.pub` and, when set, `<uuid>-cert.pub` (removed when not).
+    public static func writePublicFiles(for key: SSHKey, paths: RuntimePaths) throws {
+        try writePublic(key.publicKey + "\n", to: paths.publicKeyFile(for: key.id))
+        let cert = paths.certificateFile(for: key.id)
+        if let certificate = key.certificate {
+            try writePublic(certificate.trimmingCharacters(in: .whitespacesAndNewlines) + "\n", to: cert)
+        } else {
+            try? FileManager.default.removeItem(at: cert)
+        }
+    }
+
+    private static func writePublic(_ text: String, to url: URL) throws {
+        try Data(text.utf8).write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
     public static func isValidCertificate(_ text: String) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let fields = t.split(separator: " ")

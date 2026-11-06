@@ -97,6 +97,54 @@ func sshResolvesRenderedConfig(_ input: String, _ expected: String) throws {
     #expect(spec.environment["SSH_ASKPASS"] == nil)
 }
 
+private let certKey = SSHKey(id: UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964AB")!, label: "k", privateKey: "PRIVATE",
+                              publicKey: "ssh-ed25519 AAAA", certificate: "ssh-ed25519-cert-v01@openssh.com AAAA")
+private let keyFile = "/Users/al/Library/Application Support/Bowline/keys/6f9619ff-8b86-d011-b42d-00c04fc964ab"
+
+@Test func rendersAgentIdentity() throws {
+    let c = ResolvedConnection(address: "h", port: 22, username: "u", password: nil, key: certKey)
+    let s = try SSHConfig.render(c, alias: "bowline-a", paths: paths)
+    #expect(s.contains("""
+          User u
+          IdentityAgent "/Users/al/.bowline/run/agent.sock"
+          IdentityFile "\(keyFile).pub"
+          CertificateFile "\(keyFile)-cert.pub"
+          IdentitiesOnly yes
+
+        """))
+    #expect(!s.contains("PRIVATE"))
+
+    var plain = c
+    plain.key?.certificate = nil
+    let noCert = try SSHConfig.render(plain, alias: "bowline-a", paths: paths)
+    #expect(noCert.contains("IdentityFile") && !noCert.contains("CertificateFile"))
+
+    let noKey = try render()
+    #expect(!noKey.contains("Identit") && !noKey.contains("CertificateFile"))
+}
+
+@Test func sshResolvesKeyOptions() throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "cfg-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let c = ResolvedConnection(address: "h", port: 22, username: "u", password: nil, key: certKey)
+    try SSHConfig.render(c, alias: "bowline-a", paths: paths).write(to: file, atomically: true, encoding: .utf8)
+    let p = Process()
+    p.executableURL = URL(filePath: "/usr/bin/ssh")
+    p.arguments = ["-G", "-F", file.path, "bowline-a"]
+    let out = Pipe()
+    p.standardOutput = out
+    p.standardError = Pipe()
+    try p.run()
+    let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    p.waitUntilExit()
+    let lines = text.split(separator: "\n").map(String.init)
+    #expect(p.terminationStatus == 0)
+    #expect(lines.contains("identityagent /Users/al/.bowline/run/agent.sock"))
+    #expect(lines.contains("identityfile \(keyFile).pub"))
+    #expect(lines.contains("certificatefile \(keyFile)-cert.pub"))
+    #expect(lines.contains("identitiesonly yes"))
+}
+
 @Test func aliasIsLowercasedUUID() {
     let id = UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF")!
     #expect(SSHConfig.alias(for: id) == "bowline-6f9619ff-8b86-d011-b42d-00c04fc964ff")
