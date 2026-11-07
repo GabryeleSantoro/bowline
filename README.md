@@ -9,7 +9,7 @@ SwiftUI on top, the system OpenSSH underneath, SwiftTerm in between. No Electron
 
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple&logoColor=white)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
-![Status: M2 Keychain](https://img.shields.io/badge/status-M2%20Keychain-F2A93B)
+![Status: M3 Terminal power](https://img.shields.io/badge/status-M3%20Terminal%20power-F2A93B)
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Roadmap](#roadmap) · [Design docs](#design-docs)
 
@@ -39,6 +39,16 @@ Milestone 2 (Keychain) is done:
 - A private `ssh-agent` per app run, so a host with a key connects with no prompt. ssh only ever sees the public key, and the agent exits with the app
 - Identities (a reusable username with a password or key) that hosts and groups can pick
 - A Known Hosts screen: review fingerprints, delete entries, import `~/.ssh/known_hosts`, and create a host from an entry
+
+Milestone 3 (Terminal power) is done:
+
+- Split panes, up to 16 per tab (⌘D, ⇧⌘D, ⌘] / ⌘[), and "Connect in Split View" for several hosts at once
+- Broadcast input to every pane in a tab (⌘B), Ctrl keys and pastes included
+- A command palette (⌘K) for hosts, tabs and actions, plus a tab jump (⌘J)
+- Find in the terminal (⌘F, ⌘G)
+- 15 themes with separate light and dark picks, a theme per host or group, any installed monospaced font, zoom (⌘+ / ⌘− / ⌘0)
+- Tabs you can drag to reorder and rename, a right-click menu, cursor style, Option as Meta, and a confirm before pasting more than 5 lines
+- Any menu shortcut can be rebound in System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts
 
 ## Quick start
 
@@ -84,7 +94,8 @@ sequenceDiagram
 | `Sources/BowlineCore/Vault` | Models, inheritance resolver, sealed `VaultStore`, Keychain access, key generation and import |
 | `Sources/BowlineCore/SSH` | `ssh_config` renderer, launch specs (argv + env), runtime paths, private agent, known_hosts editor, key export |
 | `Sources/BowlineCore/Askpass` | Unix socket, prompt classifier, auto-answer policy |
-| `Sources/Bowline` | The SwiftUI app: `AppModel`, terminal sessions, views |
+| `Sources/BowlineCore/Terminal` | `PaneLayout`, the split-pane tree |
+| `Sources/Bowline` | The SwiftUI app: `AppModel`, terminal sessions, themes, views |
 
 ### Where things live
 
@@ -104,8 +115,8 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 |:-:|---|---|
 | ✅ | **M1 · Foundation** | Sealed vault, hosts and groups, SSH and local tabs, askpass broker |
 | ✅ | **M2 · Keychain** | Keys, identities, certificates, private agent, known hosts |
-| ⏭️ | M3 · Terminal power | Themes, split panes, broadcast input, find, command palette |
-| | M4 · Connection extras | Jump chains, proxies, agent forwarding, Mosh, Telnet, Serial |
+| ✅ | **M3 · Terminal power** | Themes, split panes, broadcast input, find, command palette |
+| ⏭️ | M4 · Connection extras | Jump chains, proxies, agent forwarding, Mosh, Telnet, Serial |
 | | M5 · SFTP | Dual-pane SFTP client with transfers and edit-and-upload |
 | | M6 · Port forwarding | Local, remote and dynamic rules with auto-start |
 | | M7 · Snippets | Snippet packages, multi-host runs, variables |
@@ -124,5 +135,6 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 - [Design spec](docs/superpowers/specs/2026-11-06-bowline-design.md): decisions, feature parity matrix, roadmap
 - [M1 plan](docs/superpowers/plans/2026-11-06-bowline-m1-foundation.md): the task-by-task plan for Foundation
 - [M2 plan](docs/superpowers/plans/2026-11-06-bowline-m2-keychain.md): the task-by-task plan for Keychain, including where it departs from the spec and why
+- [M3 notes](docs/superpowers/plans/2026-11-07-bowline-m3-terminal.md): what Terminal power shipped, what it skipped, and a manual checklist
 
 <sub>Bowline is an independent project and is not affiliated with or endorsed by Termius.</sub>
