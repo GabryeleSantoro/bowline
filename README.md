@@ -9,7 +9,7 @@ SwiftUI on top, the system OpenSSH underneath, SwiftTerm in between. No Electron
 
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple&logoColor=white)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
-![Status: M1 Foundation](https://img.shields.io/badge/status-M1%20Foundation-F2A93B)
+![Status: M2 Keychain](https://img.shields.io/badge/status-M2%20Keychain-F2A93B)
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Roadmap](#roadmap) · [Design docs](#design-docs)
 
@@ -33,6 +33,13 @@ Milestone 1 (Foundation) is done:
 - Native prompts: stored passwords are answered automatically, unknown host keys get a confirm dialog, and anything else (2FA codes, for example) gets an input dialog
 - A Settings window and an ad-hoc signed `.app` bundle
 
+Milestone 2 (Keychain) is done:
+
+- SSH keys in the vault: generate Ed25519, ECDSA or RSA keys, import any key by paste, file or drag-and-drop, attach OpenSSH certificates, and export a public key to a host's `authorized_keys`
+- A private `ssh-agent` per app run, so a host with a key connects with no prompt. ssh only ever sees the public key, and the agent exits with the app
+- Identities (a reusable username with a password or key) that hosts and groups can pick
+- A Known Hosts screen: review fingerprints, delete entries, import `~/.ssh/known_hosts`, and create a host from an entry
+
 ## Quick start
 
 > **Requirements:** macOS 15+ and Xcode 16+ (Swift 6.2+). SwiftPM fetches SwiftTerm; there is nothing else to install.
@@ -52,7 +59,7 @@ To re-render `assets/AppIcon.icns` from `assets/logo.svg`, run `scripts/icon.sh`
 ## Testing
 
 ```sh
-swift test                        # unit + offline integration (uses /usr/bin/ssh -G)
+swift test                        # unit + offline integration (ssh -G, ssh-keygen/ssh-add/ssh-agent, key logins against a throwaway local sshd)
 scripts/e2e-askpass.sh            # real ssh → Bowline askpass → broker, against a throwaway local sshd
 ```
 
@@ -74,8 +81,8 @@ sequenceDiagram
 
 | Module | Contents |
 |---|---|
-| `Sources/BowlineCore/Vault` | Models, inheritance resolver, sealed `VaultStore`, Keychain access |
-| `Sources/BowlineCore/SSH` | `ssh_config` renderer, launch specs (argv + env), runtime paths |
+| `Sources/BowlineCore/Vault` | Models, inheritance resolver, sealed `VaultStore`, Keychain access, key generation and import |
+| `Sources/BowlineCore/SSH` | `ssh_config` renderer, launch specs (argv + env), runtime paths, private agent, known_hosts editor, key export |
 | `Sources/BowlineCore/Askpass` | Unix socket, prompt classifier, auto-answer policy |
 | `Sources/Bowline` | The SwiftUI app: `AppModel`, terminal sessions, views |
 
@@ -83,9 +90,11 @@ sequenceDiagram
 
 | Path | What |
 |---|---|
-| `~/Library/Application Support/Bowline/vault.sealed` | Vault (ChaChaPoly-sealed JSON), plus a `.bak` of the previous save |
+| `~/Library/Application Support/Bowline/vault.sealed` | Vault (ChaChaPoly-sealed JSON), plus a `.bak` of the previous save. Holds hosts, groups, private keys, identities and passwords |
+| `~/Library/Application Support/Bowline/keys/` | Public halves only (`<uuid>.pub`, `<uuid>-cert.pub`), which session configs point at |
+| `~/Library/Application Support/Bowline/known_hosts` | Host keys you trusted (Keychain → Known Hosts) |
 | Keychain item `app.bowline` / `vault-key` | Vault encryption key |
-| `~/.bowline/run/` | Askpass socket, ControlMaster sockets, per-session ssh configs (all 0700/0600) |
+| `~/.bowline/run/` | Askpass socket, private `ssh-agent` socket (exits with the app), ControlMaster sockets, per-session ssh configs (all 0700/0600) |
 
 ## Roadmap
 
@@ -94,8 +103,8 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 | | Milestone | Ships |
 |:-:|---|---|
 | ✅ | **M1 · Foundation** | Sealed vault, hosts and groups, SSH and local tabs, askpass broker |
-| ⏭️ | M2 · Keychain | Keys, identities, certificates, private agent, known hosts |
-| | M3 · Terminal power | Themes, split panes, broadcast input, find, command palette |
+| ✅ | **M2 · Keychain** | Keys, identities, certificates, private agent, known hosts |
+| ⏭️ | M3 · Terminal power | Themes, split panes, broadcast input, find, command palette |
 | | M4 · Connection extras | Jump chains, proxies, agent forwarding, Mosh, Telnet, Serial |
 | | M5 · SFTP | Dual-pane SFTP client with transfers and edit-and-upload |
 | | M6 · Port forwarding | Local, remote and dynamic rules with auto-start |
@@ -113,6 +122,7 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 
 - [Termius feature study](docs/research/2026-11-06-termius-feature-study.md): what Termius does, feature by feature
 - [Design spec](docs/superpowers/specs/2026-11-06-bowline-design.md): decisions, feature parity matrix, roadmap
-- [M1 plan](docs/superpowers/plans/2026-11-06-bowline-m1-foundation.md): the task-by-task plan for the current milestone
+- [M1 plan](docs/superpowers/plans/2026-11-06-bowline-m1-foundation.md): the task-by-task plan for Foundation
+- [M2 plan](docs/superpowers/plans/2026-11-06-bowline-m2-keychain.md): the task-by-task plan for Keychain, including where it departs from the spec and why
 
 <sub>Bowline is an independent project and is not affiliated with or endorsed by Termius.</sub>

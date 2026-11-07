@@ -16,6 +16,11 @@ public struct RuntimePaths: Sendable, Equatable {
     public var vaultBackup: URL { support.appending(path: "vault.sealed.bak") }
     public var knownHosts: URL { support.appending(path: "known_hosts") }
     public var askpassSocket: URL { run.appending(path: "askpass.sock") }
+    public var agentSocket: URL { run.appending(path: "agent.sock") }
+    /// Public halves only (`<uuid>.pub`, `<uuid>-cert.pub`); private keys never leave the vault and the agent.
+    public var keysDir: URL { support.appending(path: "keys") }
+    public func publicKeyFile(for id: UUID) -> URL { keysDir.appending(path: id.uuidString.lowercased() + ".pub") }
+    public func certificateFile(for id: UUID) -> URL { keysDir.appending(path: id.uuidString.lowercased() + "-cert.pub") }
     public var controlDir: URL { run.appending(path: "cm") }
     public var sessionsDir: URL { run.appending(path: "sessions") }
 
@@ -36,7 +41,7 @@ public struct RuntimePaths: Sendable, Equatable {
     /// Creates every directory with mode 0700, re-tightening any that already exist.
     public func prepare() throws {
         let fm = FileManager.default
-        for dir in [support, run, controlDir, sessionsDir] {
+        for dir in [support, keysDir, run, controlDir, sessionsDir] {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
         }

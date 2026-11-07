@@ -38,6 +38,23 @@ import Testing
     #expect(none.autoAnswer(.password(user: "u", host: "x")) == nil)
 }
 
+@Test func classifiesKeyToolPrompts() {
+    #expect(PromptKind.classify("Enter passphrase for \"k\" (empty for no passphrase): ") == .passphrase)
+    #expect(PromptKind.classify("Enter same passphrase again: ") == .passphrase)
+    #expect(PromptKind.classify("Enter passphrase for (stdin): ") == .passphrase)
+    #expect(PromptKind.classify("Bad passphrase, try again for (stdin): ") == .other) // must reach the user, never loop
+}
+
+@Test func toolPolicyAnswersPassphrasesOnly() {
+    var p = AutoAnswerPolicy(passphrase: "pw")
+    #expect(p.autoAnswer(.passphrase) == "pw")
+    #expect(p.autoAnswer(.passphrase) == "pw") // ssh-keygen asks twice when generating
+    #expect(p.autoAnswer(.password(user: "a", host: "h")) == nil)
+    #expect(p.autoAnswer(.other) == nil)
+    var none = AutoAnswerPolicy(passphrase: nil)
+    #expect(none.autoAnswer(.passphrase) == nil)
+}
+
 private func socketPath() -> String { "/tmp/bowline-test-\(UUID().uuidString.prefix(8)).sock" }
 
 @Test func socketRoundTrip() throws {

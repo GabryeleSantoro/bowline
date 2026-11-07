@@ -23,6 +23,15 @@ public enum SSHConfig {
             guard isValidUsername(user) else { throw ConfigError.invalid(field: "username") }
             lines.append("  User \(user)")
         }
+        if let key = c.key {
+            // ssh gets only the public half; the private key is served by our agent.
+            lines.append("  IdentityAgent \(quote(paths.agentSocket.path))")
+            lines.append("  IdentityFile \(quote(paths.publicKeyFile(for: key.id).path))")
+            if key.certificate != nil {
+                lines.append("  CertificateFile \(quote(paths.certificateFile(for: key.id).path))")
+            }
+            lines.append("  IdentitiesOnly yes")
+        }
         lines += [
             "  UserKnownHostsFile \(quote(paths.knownHosts.path)) \"~/.ssh/known_hosts\"",
             "  StrictHostKeyChecking ask",

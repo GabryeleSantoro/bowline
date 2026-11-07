@@ -23,12 +23,21 @@ struct GroupDraft: Identifiable {
 
 struct PendingPrompt: Identifiable {
     let id = UUID()
-    let sessionID: UUID
+    let sessionID: UUID?
     let sessionTitle: String
     let hostID: UUID?
     let kind: PromptKind
     let message: String
     let reply: (String?) -> Void
+}
+
+/// One askpass token. Prompts the policy can't answer reach the user only when a live session owns the token;
+/// background work (generate, import, export) gets a cancel instead, so it never waits on a dialog.
+struct AuthEntry {
+    var policy: AutoAnswerPolicy
+    let sessionID: UUID?
+    /// Replaces ssh-add's "(stdin)" in the dialog text, e.g. `key “deploy”`.
+    let subject: String?
 }
 
 @MainActor @Observable
@@ -48,8 +57,12 @@ final class AppModel {
     @ObservationIgnored let paths = RuntimePaths.standard
     @ObservationIgnored private var store: VaultStore?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
-    @ObservationIgnored private var askpass: AskpassServer?
-    @ObservationIgnored private var auth: [String: (policy: AutoAnswerPolicy, sessionID: UUID)] = [:]
+    @ObservationIgnored private(set) var askpass: AskpassServer?
+    @ObservationIgnored private var auth: [String: AuthEntry] = [:]
+    @ObservationIgnored var agentTask: Task<SSHAgent, Error>?
+    @ObservationIgnored var agent: SSHAgent?
+    @ObservationIgnored var loadedKeys: Set<UUID> = []
+    @ObservationIgnored var keyLoads: [UUID: Task<Void, Error>] = [:]
 
     private init() {
         do {
@@ -68,6 +81,12 @@ final class AppModel {
             }
         } catch {
             saveError = "Password prompts are unavailable: \(error)"
+        }
+        let socket = paths.agentSocket.path
+        agentTask = Task { [weak self] in
+            let agent = try await SSHAgent.start(socket: socket)
+            self?.agent = agent
+            return agent
         }
     }
 
@@ -195,14 +214,25 @@ final class AppModel {
         if let store, loadError == nil { try? store.save(vault) }
         sessions.forEach { $0.terminate() }
         askpass?.stop()
+        agent?.stop()
     }
 
     // MARK: Askpass broker
 
-    func registerAuth(_ policy: AutoAnswerPolicy, session: UUID) -> String {
+    func registerAuth(_ policy: AutoAnswerPolicy, session: UUID?, subject: String? = nil) -> String {
         let token = UUID().uuidString + UUID().uuidString
-        auth[token] = (policy, session)
+        auth[token] = AuthEntry(policy: policy, sessionID: session, subject: subject)
         return token
+    }
+
+    func askpassEnv(token: String) -> AskpassEnv {
+        AskpassEnv(executable: Bundle.main.executablePath ?? CommandLine.arguments[0],
+                   socket: paths.askpassSocket.path, token: token)
+    }
+
+    /// Environment for ssh-keygen / ssh-add / a one-off ssh: the allow-listed parent env plus askpass.
+    func toolEnvironment(token: String) -> [String: String] {
+        Launch.baseEnvironment(ProcessInfo.processInfo.environment).merging(askpassEnv(token: token).variables) { $1 }
     }
 
     func unregisterAuth(_ token: String) {
@@ -218,9 +248,10 @@ final class AppModel {
         }
         guard let session = sessions.first(where: { $0.id == entry.sessionID }) else { return AskpassResponse(answer: nil) }
         selection = .session(session.id)
+        let message = entry.subject.map { request.prompt.replacingOccurrences(of: "(stdin)", with: $0) } ?? request.prompt
         let answer: String? = await withCheckedContinuation { continuation in
             prompts.append(PendingPrompt(sessionID: session.id, sessionTitle: session.title, hostID: session.hostID,
-                                         kind: kind, message: request.prompt) { continuation.resume(returning: $0) })
+                                         kind: kind, message: message) { continuation.resume(returning: $0) })
         }
         return AskpassResponse(answer: answer)
     }

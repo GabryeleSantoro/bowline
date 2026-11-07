@@ -82,3 +82,50 @@ import Testing
     #expect(Set(all) == ["root", "child", "a", "b"])  // cyclic groups still shown, each once
     #expect(all.count == 4)
 }
+
+// MARK: Keys & identities
+
+private let key = SSHKey(label: "k", privateKey: "PRIV", publicKey: "ssh-ed25519 AAAA")
+
+@Test func hostIdentityBeatsGroupUsername() {
+    let id = Identity(label: "deploy", username: "deploy", keyID: key.id)
+    let g = HostGroup(label: "g", settings: .init(username: "root"))
+    let h = Host(label: "h", address: "x", groupID: g.id, settings: .init(identityID: id.id))
+    let r = VaultData(hosts: [h], groups: [g], keys: [key], identities: [id]).resolve(h)
+    #expect(r.username == "deploy")
+    #expect(r.key == key)
+}
+
+@Test func hostFieldBeatsGroupIdentity() {
+    let id = Identity(label: "deploy", username: "deploy", password: "p", keyID: key.id)
+    let g = HostGroup(label: "g", settings: .init(identityID: id.id))
+    let h = Host(label: "h", address: "x", groupID: g.id, settings: .init(username: "alice"))
+    let r = VaultData(hosts: [h], groups: [g], keys: [key], identities: [id]).resolve(h)
+    #expect(r == ResolvedConnection(address: "x", port: 22, username: "alice", password: "p", key: key))
+}
+
+@Test func danglingReferencesResolveToNil() {
+    let h = Host(label: "h", address: "x", settings: .init(keyID: UUID(), identityID: UUID()))
+    let r = VaultData(hosts: [h]).resolve(h)
+    #expect(r == ResolvedConnection(address: "x", port: 22, username: nil, password: nil, key: nil))
+}
+
+@Test func removeKeyClearsReferences() {
+    let id = Identity(label: "i", keyID: key.id)
+    let g = HostGroup(label: "g", settings: .init(keyID: key.id))
+    let h = Host(label: "h", address: "x", settings: .init(keyID: key.id))
+    var v = VaultData(hosts: [h], groups: [g], keys: [key], identities: [id])
+    v.removeKey(key.id)
+    #expect(v.keys.isEmpty)
+    #expect(v.hosts[0].settings.keyID == nil && v.groups[0].settings.keyID == nil && v.identities[0].keyID == nil)
+}
+
+@Test func removeIdentityClearsReferences() {
+    let id = Identity(label: "i")
+    let g = HostGroup(label: "g", settings: .init(identityID: id.id))
+    let h = Host(label: "h", address: "x", settings: .init(identityID: id.id))
+    var v = VaultData(hosts: [h], groups: [g], identities: [id])
+    v.removeIdentity(id.id)
+    #expect(v.identities.isEmpty)
+    #expect(v.hosts[0].settings.identityID == nil && v.groups[0].settings.identityID == nil)
+}
