@@ -9,14 +9,17 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
     public var keyID: UUID?
     /// An identity fills this level's empty username, password and key.
     public var identityID: UUID?
+    /// Terminal theme; `nil` at every level = the app's light/dark theme.
+    public var themeName: String?
 
     public init(port: Int? = nil, username: String? = nil, password: String? = nil,
-                keyID: UUID? = nil, identityID: UUID? = nil) {
+                keyID: UUID? = nil, identityID: UUID? = nil, themeName: String? = nil) {
         self.port = port
         self.username = username
         self.password = password
         self.keyID = keyID
         self.identityID = identityID
+        self.themeName = themeName
     }
 }
 
@@ -130,12 +133,15 @@ public struct ResolvedConnection: Equatable, Sendable {
     public var username: String?
     public var password: String?
     public var key: SSHKey?
+    public var themeName: String?
 
-    public init(address: String, port: Int, username: String?, password: String?, key: SSHKey? = nil) {
+    public init(address: String, port: Int, username: String?, password: String?, key: SSHKey? = nil,
+                themeName: String? = nil) {
         self.address = address
         self.port = port
         self.username = username
         self.password = password
         self.key = key
+        self.themeName = themeName
     }
 }

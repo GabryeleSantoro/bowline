@@ -6,7 +6,22 @@ typealias Host = BowlineCore.Host
 
 enum TabSelection: Hashable {
     case vault
-    case session(UUID)
+    case tab(UUID)
+}
+
+/// A terminal tab: one or more sessions laid out as split panes.
+struct TerminalTab: Identifiable {
+    let id = UUID()
+    /// Set by Rename; `nil` = the focused pane's title.
+    var name: String?
+    var layout: PaneLayout
+    var focus: UUID
+    var broadcast = false
+}
+
+enum PaletteScope {
+    case all
+    case tabs
 }
 
 struct HostDraft: Identifiable {
@@ -48,7 +63,9 @@ final class AppModel {
     var loadError: String?
     var saveError: String?
     var sessions: [TerminalSession] = []
+    var tabs: [TerminalTab] = []
     var selection: TabSelection = .vault
+    var palette: PaletteScope?
     var prompts: [PendingPrompt] = []
     var hostDraft: HostDraft?
     var groupDraft: GroupDraft?
@@ -81,6 +98,13 @@ final class AppModel {
             }
         } catch {
             saveError = "Password prompts are unavailable: \(error)"
+        }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // ⌘ shortcuts belong to the menu; everything else (incl. ⌃C) is broadcast.
+            if !event.modifierFlags.contains(.command) {
+                MainActor.assumeIsolated { (NSApp.keyWindow?.firstResponder as? TermView)?.mirror(event) }
+            }
+            return event
         }
         let socket = paths.agentSocket.path
         agentTask = Task { [weak self] in
@@ -151,41 +175,118 @@ final class AppModel {
 
     // MARK: Sessions & tabs
 
+    private func makeSession(_ host: Host) -> TerminalSession {
+        TerminalSession(title: host.displayName, hostID: host.id,
+                        kind: .ssh(vault.resolve(host), alias: SSHConfig.alias(for: host.id)), model: self)
+    }
+
     func connect(_ host: Host) {
-        let session = TerminalSession(title: host.displayName, hostID: host.id,
-                                      kind: .ssh(vault.resolve(host), alias: SSHConfig.alias(for: host.id)), model: self)
-        open(session)
+        openTab([makeSession(host)])
     }
 
     func connect(group id: UUID) {
         for host in vault.hosts(inGroup: id, query: "", tags: []) { connect(host) }
     }
 
+    /// One tab with a pane per host (first 16).
+    func connectInSplit(_ hosts: [Host]) {
+        openTab(hosts.prefix(PaneLayout.maxPanes).map(makeSession))
+    }
+
     func openLocalTerminal() {
+        openTab([localSession()])
+    }
+
+    private func localSession() -> TerminalSession {
         let shell = UserDefaults.standard.string(forKey: "localShell").flatMap { $0.isEmpty ? nil : $0 }
             ?? ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
-        open(TerminalSession(title: "Local", hostID: nil, kind: .local(shell: shell), model: self))
+        return TerminalSession(title: "Local", hostID: nil, kind: .local(shell: shell), model: self)
     }
 
-    private func open(_ session: TerminalSession) {
-        sessions.append(session)
-        selection = .session(session.id)
-        session.start()
+    private func openTab(_ new: [TerminalSession]) {
+        guard let layout = PaneLayout.grid(new.map(\.id)) else { return }
+        let tab = TerminalTab(layout: layout, focus: new[0].id)
+        sessions += new
+        tabs.append(tab)
+        selection = .tab(tab.id)
+        new.forEach { $0.start() }
     }
 
+    func session(_ id: UUID) -> TerminalSession? { sessions.first { $0.id == id } }
+
+    private func tabIndex(containing session: UUID) -> Int? {
+        tabs.firstIndex { $0.layout.panes.contains(session) }
+    }
+
+    var currentTabIndex: Int? {
+        guard case let .tab(id) = selection else { return nil }
+        return tabs.firstIndex { $0.id == id }
+    }
+
+    func title(of tab: TerminalTab) -> String {
+        tab.name ?? session(tab.focus)?.title ?? ""
+    }
+
+    /// Splits the focused pane with a fresh session to the same host (or a new local shell).
+    func splitCurrent(_ axis: PaneLayout.Axis) {
+        guard let t = currentTabIndex, let focused = session(tabs[t].focus),
+              tabs[t].layout.panes.count < PaneLayout.maxPanes else { return NSSound.beep() }
+        let new = vault.hosts.first { $0.id == focused.hostID }.map(makeSession)
+            ?? (focused.hostID == nil ? localSession() : TerminalSession(title: focused.title, hostID: focused.hostID, kind: focused.kind, model: self))
+        sessions.append(new)
+        tabs[t].layout = tabs[t].layout.splitting(focused.id, with: new.id, axis: axis)
+        tabs[t].focus = new.id
+        new.start()
+    }
+
+    func focus(_ session: UUID) {
+        if let t = tabIndex(containing: session), tabs[t].focus != session { tabs[t].focus = session }
+    }
+
+    func focusAdjacentPane(_ delta: Int) {
+        guard let t = currentTabIndex else { return }
+        let panes = tabs[t].layout.panes
+        guard let i = panes.firstIndex(of: tabs[t].focus) else { return }
+        tabs[t].focus = panes[(i + delta + panes.count) % panes.count]
+    }
+
+    func toggleBroadcast() {
+        guard let t = currentTabIndex else { return NSSound.beep() }
+        tabs[t].broadcast.toggle()
+    }
+
+    /// Every pane in the session's tab while that tab broadcasts, else `nil`.
+    func broadcastTargets(of session: UUID) -> [TermView]? {
+        guard let t = tabIndex(containing: session), tabs[t].broadcast else { return nil }
+        return tabs[t].layout.panes.compactMap { self.session($0)?.view }
+    }
+
+    /// Closes one pane; the tab goes with its last pane.
     func close(_ id: UUID) {
-        guard let i = sessions.firstIndex(where: { $0.id == id }) else { return }
-        sessions[i].terminate()
-        sessions.remove(at: i)
+        session(id)?.terminate()
+        sessions.removeAll { $0.id == id }
         for p in prompts where p.sessionID == id { answer(p, with: nil) }
-        if selection == .session(id) {
-            selection = sessions.indices.contains(i) ? .session(sessions[i].id) : sessions.last.map { .session($0.id) } ?? .vault
+        guard let t = tabIndex(containing: id) else { return }
+        let order = tabs[t].layout.panes
+        if let rest = tabs[t].layout.removing(id) {
+            tabs[t].layout = rest
+            if tabs[t].focus == id { tabs[t].focus = rest.panes[min(order.firstIndex(of: id)!, rest.panes.count - 1)] }
+            return
+        }
+        let closed = tabs.remove(at: t)
+        if selection == .tab(closed.id) {
+            selection = tabs.indices.contains(t) ? .tab(tabs[t].id) : tabs.last.map { .tab($0.id) } ?? .vault
         }
     }
 
+    func closeTab(_ id: UUID) {
+        tabs.first { $0.id == id }?.layout.panes.forEach(close)
+    }
+
+    /// ⌘W: the focused pane (and with it a one-pane tab).
     func closeCurrentTab() {
-        if case let .session(id) = selection {
-            close(id)
+        if let t = currentTabIndex {
+            close(tabs[t].focus)
         } else if sessions.isEmpty {
             NSApp.keyWindow?.performClose(nil)
         } else {
@@ -193,15 +294,33 @@ final class AppModel {
         }
     }
 
-    var tabs: [TabSelection] { [.vault] + sessions.map { .session($0.id) } }
+    func renameTab(_ id: UUID, to name: String) {
+        guard let t = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        tabs[t].name = trimmed.isEmpty ? nil : trimmed
+    }
+
+    func moveTab(_ id: UUID, before target: UUID) {
+        guard id != target, let from = tabs.firstIndex(where: { $0.id == id }),
+              let to = tabs.firstIndex(where: { $0.id == target }) else { return }
+        tabs.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+    }
+
+    private var tabOrder: [TabSelection] { [.vault] + tabs.map { .tab($0.id) } }
 
     func selectTab(at index: Int) {
-        if tabs.indices.contains(index) { selection = tabs[index] }
+        if tabOrder.indices.contains(index) { selection = tabOrder[index] }
     }
 
     func selectAdjacentTab(_ delta: Int) {
-        guard let i = tabs.firstIndex(of: selection) else { return }
-        selection = tabs[(i + delta + tabs.count) % tabs.count]
+        guard let i = tabOrder.firstIndex(of: selection) else { return }
+        selection = tabOrder[(i + delta + tabOrder.count) % tabOrder.count]
+    }
+
+    /// ⌘+ / ⌘− / ⌘0. Font size is global, like the Settings stepper.
+    func zoom(_ delta: Double?) {
+        let size = UserDefaults.standard.object(forKey: "fontSize") as? Double ?? 13
+        UserDefaults.standard.set(delta.map { min(max(size + $0, 9), 36) } ?? 13, forKey: "fontSize")
     }
 
     func showVault(focusSearch: Bool) {
@@ -247,7 +366,10 @@ final class AppModel {
             return AskpassResponse(answer: answer)
         }
         guard let session = sessions.first(where: { $0.id == entry.sessionID }) else { return AskpassResponse(answer: nil) }
-        selection = .session(session.id)
+        if let t = tabIndex(containing: session.id) {
+            selection = .tab(tabs[t].id)
+            tabs[t].focus = session.id
+        }
         let message = entry.subject.map { request.prompt.replacingOccurrences(of: "(stdin)", with: $0) } ?? request.prompt
         let answer: String? = await withCheckedContinuation { continuation in
             prompts.append(PendingPrompt(sessionID: session.id, sessionTitle: session.title, hostID: session.hostID,

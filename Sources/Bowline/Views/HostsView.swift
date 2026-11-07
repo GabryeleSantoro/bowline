@@ -112,6 +112,7 @@ struct HostsView: View {
     @ViewBuilder
     private func groupMenu(_ group: HostGroup) -> some View {
         Button("Quick Connect") { model.connect(group: group.id) }
+        Button("Quick Connect in Split View") { model.connectInSplit(model.vault.hosts(inGroup: group.id, query: "", tags: [])) }
         Divider()
         Button("Edit Group…") { model.groupDraft = .init(group: group, isNew: false) }
         Button("New Subgroup…") { model.groupDraft = .init(group: HostGroup(label: "", parentID: group.id), isNew: true) }
@@ -252,6 +253,9 @@ struct HostsView: View {
         let selected = model.vault.hosts.filter { ids.contains($0.id) }
         if !selected.isEmpty {
             Button(selected.count == 1 ? "Connect" : "Connect to \(selected.count) Hosts") { connect(ids) }
+            if selected.count > 1 {
+                Button("Connect in Split View") { model.connectInSplit(hosts.filter { ids.contains($0.id) }) }
+            }
             if let host = selected.first, selected.count == 1 {
                 Divider()
                 Button("Edit…") { model.hostDraft = .init(host: host, isNew: false) }

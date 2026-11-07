@@ -21,23 +21,27 @@ final class TerminalSession: Identifiable {
     let kind: Kind
     var state: State = .running
 
-    @ObservationIgnored let view: LocalProcessTerminalView
+    @ObservationIgnored let view: TermView
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var token: String?
     @ObservationIgnored private var configFile: URL?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var closed = false
 
+    /// The host's own theme, if it (or its group) picked one.
+    var themeName: String? { if case let .ssh(c, _) = kind { c.themeName } else { nil } }
+
     init(title: String, hostID: UUID?, kind: Kind, model: AppModel) {
         self.title = title
         self.hostID = hostID
         self.kind = kind
         self.model = model
-        let size = UserDefaults.standard.object(forKey: "fontSize") as? Double ?? 13
-        view = LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 800, height: 500))
-        view.font = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
-        TerminalTheme.apply(to: view)
+        view = TermView(frame: CGRect(x: 0, y: 0, width: 800, height: 500),
+                        font: nil, options: TerminalOptions(scrollback: 10_000))
         view.processDelegate = self
+        let id = id
+        view.onFocus = { [weak model] in model?.focus(id) }
+        view.inputTargets = { [weak model] in model?.broadcastTargets(of: id) }
     }
 
     func start() {
@@ -101,27 +105,64 @@ final class TerminalSession: Identifiable {
     }
 }
 
-/// Default palette until per-host themes land (M3): graphite background, softened ANSI colours.
-enum TerminalTheme {
-    static let background = NSColor(hex: 0x15171C)
-    private static let ansi: [UInt32] = [
-        0x1E2128, 0xD9706B, 0x8FBF7F, 0xE2B866, 0x6FA3D9, 0xB48ED6, 0x67B8B0, 0xC5CAD3,
-        0x5A6170, 0xEB8580, 0xA6D394, 0xEFCB84, 0x8DB8E6, 0xC9A6E4, 0x86CEC6, 0xEEF0F4,
-    ]
+/// SwiftTerm's view plus Bowline's hooks: broadcast, focus tracking, paste guard, context menu.
+final class TermView: LocalProcessTerminalView {
+    /// Every pane in this pane's tab while it broadcasts, else `nil`.
+    var inputTargets: (() -> [TermView]?)?
+    var onFocus: (() -> Void)?
+    /// What `TerminalHost` last applied, so a SwiftUI update doesn't redo it (or undo an app's DECSCUSR cursor).
+    var appliedTheme = ""
+    var appliedCursor = ""
 
-    @MainActor static func apply(to view: LocalProcessTerminalView) {
-        view.nativeBackgroundColor = background
-        view.nativeForegroundColor = NSColor(hex: 0xD6DAE1)
-        view.caretColor = NSColor(hex: 0xE8B04B)
-        view.selectedTextBackgroundColor = NSColor(hex: 0x34405A)
-        view.installColors(ansi.map { SwiftTerm.Color(red8: UInt16($0 >> 16 & 0xFF), green8: UInt16($0 >> 8 & 0xFF), blue8: UInt16($0 & 0xFF)) })
+    /// Broadcast for keys (called by the key monitor in `AppModel.init`): the other panes get the same key event, so each
+    /// encodes it for its own terminal modes. SwiftTerm writes typed bytes straight to the pty, so there's no byte stream to tap.
+    func mirror(_ event: NSEvent) {
+        for view in inputTargets?() ?? [] where view !== self { view.keyDown(with: event) }
     }
-}
 
-extension NSColor {
-    convenience init(hex: UInt32) {
-        self.init(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
-                  blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    /// SwiftTerm sets this when the view becomes first responder (`becomeFirstResponder` itself isn't open).
+    override var hasFocus: Bool {
+        get { super.hasFocus }
+        set {
+            super.hasFocus = newValue
+            if newValue { onFocus?() }
+        }
+    }
+
+    /// Each pasted line may run as a command, so a long paste asks first.
+    override func paste(_ sender: Any) {
+        let lines = (NSPasteboard.general.string(forType: .string) ?? "").split(whereSeparator: \.isNewline).count
+        if lines > 5 {
+            let alert = NSAlert()
+            alert.messageText = "Paste \(lines) lines?"
+            alert.informativeText = "Each line may run as a command."
+            alert.addButton(withTitle: "Paste")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        super.paste(sender)
+        for view in inputTargets?() ?? [] where view !== self { view.pasteUnguarded(sender) }
+    }
+
+    private func pasteUnguarded(_ sender: Any) { super.paste(sender) }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = NSMenu()
+        for (title, action) in [("Copy", #selector(copy(_:))), ("Paste", #selector(paste(_:))),
+                                ("Select All", #selector(selectAll(_:))), ("Clear Scrollback", #selector(clearHistory)),
+                                ("Find…", #selector(performTextFinderAction(_:)))] {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.tag = NSTextFinder.Action.showFindInterface.rawValue // read only by the Find item
+        }
+        menu.insertItem(.separator(), at: 3)
+        return menu
+    }
+
+    @objc private func clearHistory() { clearScrollback() }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        item.action == #selector(clearHistory) || super.validateUserInterfaceItem(item)
     }
 }
 

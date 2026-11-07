@@ -17,6 +17,15 @@ import Testing
     #expect(r == ResolvedConnection(address: "x", port: 2200, username: "a", password: "pp"))
 }
 
+@Test func themeInheritsNearestFirst() {
+    let g = HostGroup(label: "prod", settings: .init(themeName: "Dracula"))
+    let a = Host(label: "a", address: "a", groupID: g.id)
+    let b = Host(label: "b", address: "b", groupID: g.id, settings: .init(themeName: "Nord"))
+    let v = VaultData(hosts: [a, b], groups: [g])
+    #expect(v.resolve(a).themeName == "Dracula" && v.resolve(b).themeName == "Nord")
+    #expect(VaultData().resolve(Host(label: "c", address: "c")).themeName == nil)
+}
+
 @Test func defaultsWhenNothingSet() {
     let h = Host(label: "h", address: "x")
     #expect(VaultData(hosts: [h]).resolve(h) == ResolvedConnection(address: "x", port: 22, username: nil, password: nil))
