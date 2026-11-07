@@ -66,6 +66,8 @@ open build/Bowline.app
 
 To re-render `assets/AppIcon.icns` from `assets/logo.svg`, run `scripts/icon.sh` (needs `brew install librsvg`).
 
+**Versions** are annotated git tags, one per milestone: `v0.1.0` (M1), `v0.2.0` (M2), `v0.3.0` (M3), and so on. `scripts/bundle.sh` stamps the latest tag and the commit count into the bundle, and **Bowline → About Bowline** shows them as `Version 0.3.0 (N)`. To cut a release: `git tag -a v0.4.0 -m "M4 · Connection extras"`, then rebuild.
+
 ## Testing
 
 ```sh
