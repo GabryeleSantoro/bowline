@@ -26,8 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Needed when run as a bare executable (`swift run`) rather than from the .app bundle.
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
-    }
+        NSApp.activate()    }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
@@ -49,6 +48,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// SwiftTerm's find bar reads the action from the sender's menu-item tag.
+@MainActor private func findAction(_ action: NSTextFinder.Action) {
+    let item = NSMenuItem()
+    item.tag = action.rawValue
+    NSApp.sendAction(#selector(NSResponder.performTextFinderAction(_:)), to: nil, from: item)
+}
+
 struct BowlineCommands: Commands {
     let model: AppModel
 
@@ -64,8 +70,33 @@ struct BowlineCommands: Commands {
             Button("Local Terminal") { model.openLocalTerminal() }
                 .keyboardShortcut("l")
             Divider()
-            Button("Close Tab") { model.closeCurrentTab() }
-                .keyboardShortcut("w")
+            Button((model.currentTabIndex.map { model.tabs[$0].layout.panes.count } ?? 0) > 1 ? "Close Pane" : "Close Tab") {
+                model.closeCurrentTab()
+            }
+            .keyboardShortcut("w")
+        }
+        // Rebinding: System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts matches these titles.
+        CommandGroup(replacing: .textEditing) {
+            Button("Find…") { findAction(.showFindInterface) }.keyboardShortcut("f")
+            Button("Find Next") { findAction(.nextMatch) }.keyboardShortcut("g")
+            Button("Find Previous") { findAction(.previousMatch) }.keyboardShortcut("g", modifiers: [.command, .shift])
+        }
+        CommandMenu("Terminal") {
+            let inTab = model.currentTabIndex != nil
+            Button("Command Palette…") { model.palette = .all }.keyboardShortcut("k")
+            Button("Go to Tab…") { model.palette = .tabs }.keyboardShortcut("j")
+            Divider()
+            Button("Split Right") { model.splitCurrent(.horizontal) }.keyboardShortcut("d").disabled(!inTab)
+            Button("Split Down") { model.splitCurrent(.vertical) }.keyboardShortcut("d", modifiers: [.command, .shift]).disabled(!inTab)
+            Button("Select Next Pane") { model.focusAdjacentPane(1) }.keyboardShortcut("]").disabled(!inTab)
+            Button("Select Previous Pane") { model.focusAdjacentPane(-1) }.keyboardShortcut("[").disabled(!inTab)
+            Toggle("Broadcast Input", isOn: Binding(get: { model.currentTabIndex.map { model.tabs[$0].broadcast } ?? false },
+                                                    set: { _ in model.toggleBroadcast() }))
+                .keyboardShortcut("b").disabled(!inTab)
+            Divider()
+            Button("Bigger") { model.zoom(1) }.keyboardShortcut("+")
+            Button("Smaller") { model.zoom(-1) }.keyboardShortcut("-")
+            Button("Actual Size") { model.zoom(nil) }.keyboardShortcut("0")
         }
         CommandGroup(before: .windowArrangement) {
             Button("Show Previous Tab") { model.selectAdjacentTab(-1) }

@@ -24,14 +24,15 @@ struct RootView: View {
                         HostsView()
                     }
                 }
-                ForEach(model.sessions) { session in
-                    content(for: .session(session.id)) {
-                        TerminalPane(session: session, isActive: model.selection == .session(session.id))
+                ForEach(model.tabs) { tab in
+                    content(for: .tab(tab.id)) {
+                        PaneTree(layout: tab.layout, tab: tab, tabActive: model.selection == .tab(tab.id) && model.palette == nil)
                     }
                 }
             }
         }
         .ignoresSafeArea(edges: .top)
+        .overlay { if let scope = model.palette { CommandPalette(scope: scope) } }
         .background(WindowChrome())
         .sheet(item: Binding(get: { model.prompts.first }, set: { _ in })) { PromptSheet(prompt: $0) }
         .sheet(item: $model.hostDraft) { HostEditor(draft: $0) }
@@ -69,13 +70,15 @@ private struct WindowChrome: NSViewRepresentable {
 /// Tabs drawn in the (hidden) title bar, Safari-style. Empty space drags the window.
 struct TabStrip: View {
     @Environment(AppModel.self) private var model
+    @State private var renaming: UUID?
+    @State private var newName = ""
 
     var body: some View {
         HStack(spacing: 4) {
             TabItem(title: "Vault", icon: "server.rack", selected: model.selection == .vault) {
                 model.selection = .vault
             }
-            if !model.sessions.isEmpty {
+            if !model.tabs.isEmpty {
                 Divider().frame(height: 16).padding(.horizontal, 2)
             }
             // Hug the tabs while they fit (so the rest of the strip stays draggable), scroll once they don't.
@@ -99,20 +102,51 @@ struct TabStrip: View {
                 }
         }
         .allowsWindowActivationEvents(true)
+        .alert("Rename Tab", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Rename") { if let renaming { model.renameTab(renaming, to: newName) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Leave empty to name the tab after its host.")
+        }
     }
 
     private var sessionTabs: some View {
         HStack(spacing: 4) {
-            ForEach(model.sessions) { s in
-                TabItem(title: s.title, icon: s.hostID == nil ? "apple.terminal" : "terminal",
-                        selected: model.selection == .session(s.id),
-                        status: s.state == .running ? .green : .red,
-                        onClose: { model.close(s.id) }) {
-                    model.selection = .session(s.id)
+            ForEach(model.tabs) { tab in
+                let panes = tab.layout.panes.compactMap(model.session)
+                TabItem(title: model.title(of: tab) + (panes.count > 1 ? " +\(panes.count - 1)" : ""),
+                        icon: tab.broadcast ? "dot.radiowaves.left.and.right"
+                            : panes.count > 1 ? "rectangle.split.2x1" : panes.first?.hostID == nil ? "apple.terminal" : "terminal",
+                        selected: model.selection == .tab(tab.id),
+                        status: panes.contains { $0.state == .running } ? .green : .red,
+                        onClose: { model.closeTab(tab.id) }) {
+                    model.selection = .tab(tab.id)
+                }
+                .simultaneousGesture(TapGesture(count: 2).onEnded { rename(tab) })
+                .draggable(tab.id.uuidString)
+                .dropDestination(for: String.self) { items, _ in
+                    guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
+                    model.moveTab(id, before: tab.id)
+                    return true
+                }
+                .contextMenu {
+                    Button("Rename…") { rename(tab) }
+                    Button(tab.broadcast ? "Stop Broadcasting" : "Broadcast Input") {
+                        model.selection = .tab(tab.id)
+                        model.toggleBroadcast()
+                    }
+                    Divider()
+                    Button("Close Tab") { model.closeTab(tab.id) }
                 }
             }
             newTabMenu
         }
+    }
+
+    private func rename(_ tab: TerminalTab) {
+        newName = tab.name ?? ""
+        renaming = tab.id
     }
 
     private var newTabMenu: some View {
@@ -214,16 +248,56 @@ private struct MiddleClickCatcher: NSViewRepresentable {
     func updateNSView(_ view: CatcherView, context: Context) { view.action = action }
 }
 
-struct TerminalPane: View {
+/// A tab's split panes. HSplitView / VSplitView give native draggable dividers.
+struct PaneTree: View {
     @Environment(AppModel.self) private var model
-    let session: TerminalSession
-    let isActive: Bool
+    let layout: PaneLayout
+    let tab: TerminalTab
+    let tabActive: Bool
 
     var body: some View {
-        TerminalHost(view: session.view, isActive: isActive)
+        switch layout {
+        case let .pane(id):
+            if let session = model.session(id) {
+                TerminalPane(session: session, isActive: tabActive && tab.focus == id,
+                             dimmed: tab.layout.panes.count > 1 && tab.focus != id, broadcasting: tab.broadcast)
+            }
+        case let .split(.horizontal, children):
+            HSplitView { panes(children) }
+        case let .split(.vertical, children):
+            VSplitView { panes(children) }
+        }
+    }
+
+    private func panes(_ children: [PaneLayout]) -> some View {
+        ForEach(children, id: \.panes.first) { PaneTree(layout: $0, tab: tab, tabActive: tabActive) }
+    }
+}
+
+struct TerminalPane: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("darkTheme") private var darkTheme = TerminalTheme.defaultDark
+    @AppStorage("lightTheme") private var lightTheme = TerminalTheme.defaultLight
+    let session: TerminalSession
+    let isActive: Bool
+    var dimmed = false
+    var broadcasting = false
+
+    var body: some View {
+        let theme = TerminalTheme.named(session.themeName)
+            ?? TerminalTheme.named(colorScheme == .dark ? darkTheme : lightTheme) ?? TerminalTheme.all[0]
+        TerminalHost(view: session.view, isActive: isActive, theme: theme)
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(Color(nsColor: TerminalTheme.background))
+            .background(Color(nsColor: NSColor(hex: theme.background)))
+            .overlay {
+                if dimmed { Color.black.opacity(0.18).allowsHitTesting(false) }
+            }
+            .overlay {
+                if broadcasting { Rectangle().strokeBorder(.orange.opacity(0.8), lineWidth: 2).allowsHitTesting(false) }
+            }
+            .frame(minWidth: 120, minHeight: 60)
             .overlay {
                 if case let .exited(code) = session.state {
                     VStack(spacing: 12) {
@@ -235,7 +309,7 @@ struct TerminalPane: View {
                             Text(code.map { "Exit code \($0)" } ?? "The session ended").foregroundStyle(.secondary)
                         }
                         HStack {
-                            Button("Close Tab") { model.close(session.id) }
+                            Button("Close") { model.close(session.id) }
                             Button("Reconnect") { session.start() }
                                 .keyboardShortcut(.defaultAction)
                         }
@@ -251,19 +325,53 @@ struct TerminalPane: View {
     }
 }
 
+/// Hosts a session's terminal in a fresh container. When a split moves a pane, SwiftUI builds a new container and
+/// the terminal moves into it; the old container is dropped empty, so tearing it down never touches the terminal.
 private struct TerminalHost: NSViewRepresentable {
-    let view: LocalProcessTerminalView
+    let view: TermView
     let isActive: Bool
+    let theme: TerminalTheme
     @AppStorage("fontSize") private var fontSize = 13.0
+    @AppStorage("fontFamily") private var fontFamily = ""
+    @AppStorage("cursorStyle") private var cursorStyle = "block"
+    @AppStorage("cursorBlink") private var cursorBlink = true
+    @AppStorage("optionAsMeta") private var optionAsMeta = false
 
-    func makeNSView(context: Context) -> LocalProcessTerminalView { view }
+    func makeNSView(context: Context) -> NSView {
+        let container = NSView()
+        view.frame = container.bounds
+        view.autoresizingMask = [.width, .height]
+        container.addSubview(view)
+        return container
+    }
 
-    func updateNSView(_ view: LocalProcessTerminalView, context: Context) {
-        if view.font.pointSize != fontSize {
-            view.font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+    func updateNSView(_ container: NSView, context: Context) {
+        let font = terminalFont(family: fontFamily, size: fontSize)
+        if view.font != font { view.font = font }
+        if view.appliedTheme != theme.name {
+            theme.apply(to: view)
+            view.appliedTheme = theme.name
         }
+        let cursor = "\(cursorStyle)-\(cursorBlink)"
+        if view.appliedCursor != cursor {
+            let style: CursorStyle = switch (cursorStyle, cursorBlink) {
+            case ("bar", true): .blinkBar
+            case ("bar", false): .steadyBar
+            case ("underline", true): .blinkUnderline
+            case ("underline", false): .steadyUnderline
+            case (_, true): .blinkBlock
+            case (_, false): .steadyBlock
+            }
+            view.setCursorStyle(style)
+            view.appliedCursor = cursor
+        }
+        view.optionAsMetaKey = optionAsMeta
         if isActive {
-            DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+            DispatchQueue.main.async {
+                // Leave focus alone when it's already inside this terminal (e.g. in its find bar).
+                guard let window = view.window, !((window.firstResponder as? NSView)?.isDescendant(of: view) ?? false) else { return }
+                window.makeFirstResponder(view)
+            }
         }
     }
 }

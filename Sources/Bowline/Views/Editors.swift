@@ -46,6 +46,10 @@ private struct CredentialFields: View {
                 ForEach(model.vault.keys) { Text($0.label).tag(Optional($0.id)) }
             }
         }
+        Picker("Theme", selection: $settings.themeName) {
+            Text(inherited?.themeName.map { "\($0) (inherited)" } ?? "App default").tag(String?.none)
+            ForEach(TerminalTheme.all) { Text($0.name).tag(Optional($0.name)) }
+        }
     }
 
     private var usernamePrompt: String {
