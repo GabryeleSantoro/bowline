@@ -1,24 +1,63 @@
 import BowlineCore
 import SwiftUI
 
-/// Port/username/password fields shared by host and group editors. Empty = inherit.
+/// Identity/port/username/password/key fields shared by host and group editors. Empty = inherit.
+/// An identity picked here fills this level's empty username, password and key.
 private struct CredentialFields: View {
+    @Environment(AppModel.self) private var model
     @Binding var settings: ConnectionSettings
     let inherited: ResolvedConnection?
     @Binding var portText: String
 
+    private var identity: Identity? {
+        settings.identityID.flatMap { id in model.vault.identities.first { $0.id == id } }
+    }
+
+    private var identityKey: SSHKey? {
+        identity?.keyID.flatMap { id in model.vault.keys.first { $0.id == id } }
+    }
+
     var body: some View {
+        if !model.vault.identities.isEmpty || settings.identityID != nil {
+            Picker("Identity", selection: $settings.identityID) {
+                Text(inherited != nil ? "None (use inherited)" : "None").tag(UUID?.none)
+                ForEach(model.vault.identities) { Text($0.label).tag(Optional($0.id)) }
+            }
+            .onChange(of: settings.identityID) { _, new in
+                // Termius behaviour: picking an identity replaces this level's own credentials.
+                guard new != nil else { return }
+                settings.username = nil
+                settings.password = nil
+                settings.keyID = nil
+            }
+        }
         TextField("Port", text: $portText, prompt: Text(inherited.map { "\($0.port) (inherited)" } ?? "22"))
         if !portText.isEmpty, port == nil {
             Text("Port must be 1–65535").font(.caption).foregroundStyle(.red)
         }
-        TextField("Username", text: optional(\.username),
-                  prompt: Text(inherited?.username.map { "\($0) (inherited)" } ?? "local user"))
+        TextField("Username", text: optional(\.username), prompt: Text(usernamePrompt))
         if let u = settings.username, !SSHConfig.isValidUsername(u) {
             Text("Usernames can't contain spaces, quotes, % or #").font(.caption).foregroundStyle(.red)
         }
-        SecureField("Password", text: optional(\.password),
-                    prompt: Text(inherited?.password != nil ? "•••• (inherited)" : "optional"))
+        SecureField("Password", text: optional(\.password), prompt: Text(passwordPrompt))
+        if !model.vault.keys.isEmpty || settings.keyID != nil {
+            Picker("Key", selection: $settings.keyID) {
+                Text(keyNoneLabel).tag(UUID?.none)
+                ForEach(model.vault.keys) { Text($0.label).tag(Optional($0.id)) }
+            }
+        }
+    }
+
+    private var usernamePrompt: String {
+        identity?.username.map { "\($0) (identity)" } ?? inherited?.username.map { "\($0) (inherited)" } ?? "local user"
+    }
+
+    private var passwordPrompt: String {
+        identity?.password != nil ? "•••• (identity)" : inherited?.password != nil ? "•••• (inherited)" : "optional"
+    }
+
+    private var keyNoneLabel: String {
+        identityKey.map { "\($0.label) (identity)" } ?? inherited?.key.map { "\($0.label) (inherited)" } ?? "None"
     }
 
     var port: Int? { Int(portText).flatMap { (1...65535).contains($0) ? $0 : nil } }

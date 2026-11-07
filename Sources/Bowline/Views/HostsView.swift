@@ -5,6 +5,9 @@ import SwiftUI
 enum SidebarItem: Hashable {
     case all
     case group(UUID)
+    case keys
+    case identities
+    case knownHosts
 
     var groupID: UUID? { if case let .group(id) = self { id } else { nil } }
 }
@@ -29,12 +32,21 @@ struct HostsView: View {
                 .frame(width: 220)
             Divider()
             VStack(spacing: 0) {
-                header
-                Divider()
-                hostList
+                switch sidebar {
+                case .keys: KeysView()
+                case .identities: IdentitiesView()
+                case .knownHosts: KnownHostsView()
+                default:
+                    header
+                    Divider()
+                    hostList
+                }
             }
         }
-        .onChange(of: model.searchFocusRequest) { searchFocused = true }
+        .onChange(of: model.searchFocusRequest) {
+            if [.keys, .identities, .knownHosts].contains(sidebar) { sidebar = .all }
+            DispatchQueue.main.async { searchFocused = true } // the field exists only once the hosts screen is back
+        }
         .confirmationDialog(pendingDelete.count == 1 ? "Delete this host?" : "Delete \(pendingDelete.count) hosts?",
                             isPresented: Binding(get: { !pendingDelete.isEmpty }, set: { if !$0 { pendingDelete = [] } })) {
             Button("Delete", role: .destructive) {
@@ -82,6 +94,16 @@ struct HostsView: View {
                         }
                     }
                 }
+            }
+            Section("Keychain") {
+                Label("Keys", systemImage: "key")
+                    .badge(model.vault.keys.count)
+                    .tag(SidebarItem.keys)
+                Label("Identities", systemImage: "person.crop.circle")
+                    .badge(model.vault.identities.count)
+                    .tag(SidebarItem.identities)
+                Label("Known Hosts", systemImage: "checkmark.shield")
+                    .tag(SidebarItem.knownHosts)
             }
         }
         .listStyle(.sidebar)
@@ -280,6 +302,9 @@ private struct HostRow: View {
                     .font(.body.weight(.medium))
                     .lineLimit(1)
                 HStack(spacing: 6) {
+                    if let key = resolved.key {
+                        Image(systemName: "key.fill").help("Signs in with key “\(key.label)”")
+                    }
                     Text(target).monospacedDigit()
                     if let groupPath {
                         Text("·")
