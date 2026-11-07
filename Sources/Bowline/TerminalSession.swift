@@ -26,6 +26,7 @@ final class TerminalSession: Identifiable {
     @ObservationIgnored private var token: String?
     @ObservationIgnored private var configFile: URL?
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var closed = false
 
     init(title: String, hostID: UUID?, kind: Kind, model: AppModel) {
         self.title = title
@@ -44,38 +45,50 @@ final class TerminalSession: Identifiable {
         if started { view.feed(text: "\r\n\u{1B}[2m— reconnecting —\u{1B}[0m\r\n") }
         started = true
         let base = Launch.baseEnvironment(ProcessInfo.processInfo.environment)
-        let spec: LaunchSpec
-        var directory: String?
         switch kind {
         case let .local(shell):
-            spec = Launch.localShell(shell, base: base)
-            directory = FileManager.default.homeDirectoryForCurrentUser.path
+            launch(Launch.localShell(shell, base: base), directory: FileManager.default.homeDirectoryForCurrentUser.path)
         case let .ssh(connection, alias):
+            let file: URL
             do {
-                let text = try SSHConfig.render(connection, alias: alias, paths: model.paths)
-                let file = model.paths.sessionsDir.appending(path: "\(id.uuidString).conf")
-                guard FileManager.default.createFile(atPath: file.path, contents: Data(text.utf8),
-                                                     attributes: [.posixPermissions: 0o600]) else {
-                    throw CocoaError(.fileWriteUnknown)
-                }
-                configFile = file
+                file = try model.writeSessionConfig(connection, alias: alias, name: id.uuidString)
             } catch {
                 view.feed(text: "Cannot connect: invalid host settings (\(error)).\r\n")
                 state = .exited(nil)
                 return
             }
+            configFile = file
             let token = model.registerAuth(AutoAnswerPolicy(connection: connection), session: id)
             self.token = token
-            let askpass = AskpassEnv(executable: Bundle.main.executablePath ?? CommandLine.arguments[0],
-                                     socket: model.paths.askpassSocket.path, token: token)
-            spec = Launch.ssh(configFile: configFile!, alias: alias, askpass: askpass, base: base)
+            let spec = Launch.ssh(configFile: file, alias: alias, askpass: model.askpassEnv(token: token), base: base)
+            guard let key = connection.key else {
+                launch(spec, directory: nil)
+                return
+            }
+            // ssh only sees the public key; the private half has to be in the agent before it starts.
+            state = .running
+            view.feed(text: "\u{1B}[2m— loading key “\(key.label)” —\u{1B}[0m\r\n")
+            Task {
+                do {
+                    try await model.ensureKeyLoaded(key, session: id)
+                    if !closed { launch(spec, directory: nil) }
+                } catch {
+                    view.feed(text: "Cannot load key “\(key.label)”: \(error)\r\n")
+                    state = .exited(nil)
+                    cleanup()
+                }
+            }
         }
+    }
+
+    private func launch(_ spec: LaunchSpec, directory: String?) {
         state = .running
         view.startProcess(executable: spec.executable, args: spec.args, environment: spec.environmentList,
                           execName: spec.execName, currentDirectory: directory)
     }
 
     func terminate() {
+        closed = true
         if state == .running { view.terminate() }
         cleanup()
     }

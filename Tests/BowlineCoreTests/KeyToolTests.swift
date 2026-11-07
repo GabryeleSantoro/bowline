@@ -54,7 +54,7 @@ func generatesEncryptedKeys(_ kind: KeyKind) async throws {
 @Test func encryptedKeyWithoutPassphraseFailsFast() async throws {
     let k = try await KeyTool.generate(.ed25519, comment: "t", environment: askpass("pw"))
     let start = ContinuousClock.now
-    await #expect(throws: ToolError.self) {
+    await #expect(throws: ToolError(message: "Wrong or missing passphrase.")) {
         try await KeyTool.publicKey(of: k.privateKey, scratchSocket: shortSocket(), environment: askpass(nil))
     }
     #expect(ContinuousClock.now - start < .seconds(5))

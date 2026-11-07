@@ -49,8 +49,13 @@ public final class SSHAgent: @unchecked Sendable {
 
     /// Loads a key from stdin. `environment` carries the askpass that answers its passphrase.
     public func add(privateKey: String, environment: [String: String]) async throws {
-        _ = try await Tool.run("/usr/bin/ssh-add", ["-q", "-"], stdin: Data(KeyTool.normalize(privateKey).utf8),
-                               environment: environment.merging(["SSH_AUTH_SOCK": socket]) { $1 }).checked()
+        let r = try await Tool.run("/usr/bin/ssh-add", ["-q", "-"], stdin: Data(KeyTool.normalize(privateKey).utf8),
+                                   environment: environment.merging(["SSH_AUTH_SOCK": socket]) { $1 })
+        // ssh-add gives up silently when the passphrase prompt is cancelled or answered empty.
+        if r.status != 0, r.stderr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            throw ToolError(message: "Wrong or missing passphrase.")
+        }
+        _ = try r.checked()
     }
 
     public func remove(publicKeyFile: String) async throws {
