@@ -9,7 +9,7 @@ SwiftUI on top, the system OpenSSH underneath, SwiftTerm in between. No Electron
 
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple&logoColor=white)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
-![Status: M3 Terminal power](https://img.shields.io/badge/status-M3%20Terminal%20power-F2A93B)
+![Status: M4 Connection extras](https://img.shields.io/badge/status-M4%20Connection%20extras-F2A93B)
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Roadmap](#roadmap) · [Design docs](#design-docs)
 
@@ -49,6 +49,13 @@ Milestone 3 (Terminal power) is done:
 - 15 themes with separate light and dark picks, a theme per host or group, any installed monospaced font, zoom (⌘+ / ⌘− / ⌘0)
 - Tabs you can drag to reorder and rename, a right-click menu, cursor style, Option as Meta, and a confirm before pasting more than 5 lines
 - Any menu shortcut can be rebound in System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts
+
+Milestone 4 (Connection extras) is done:
+
+- Jump chains through any number of hosts, set per host or per group, each hop signing in with its own credentials
+- SOCKS5, SOCKS4 and HTTP proxies, and agent forwarding of Bowline's private agent
+- Automatic reconnect with backoff when a connection drops, plus a "Connect with Debug Log" (`ssh -v`) host action
+- Mosh (when Homebrew's `mosh` is installed), Telnet, and serial ports (⌥⌘S)
 
 ## Quick start
 
@@ -97,6 +104,7 @@ sequenceDiagram
 | `Sources/BowlineCore/SSH` | `ssh_config` renderer, launch specs (argv + env), runtime paths, private agent, known_hosts editor, key export |
 | `Sources/BowlineCore/Askpass` | Unix socket, prompt classifier, auto-answer policy |
 | `Sources/BowlineCore/Terminal` | `PaneLayout`, the split-pane tree |
+| `Sources/BowlineCore/Telnet` | Telnet option negotiation, and the telnet/serial relay Bowline runs in a session's PTY (`Bowline --telnet`, `--serial`) |
 | `Sources/Bowline` | The SwiftUI app: `AppModel`, terminal sessions, themes, views |
 
 ### Where things live
@@ -118,8 +126,8 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 | ✅ | **M1 · Foundation** | Sealed vault, hosts and groups, SSH and local tabs, askpass broker |
 | ✅ | **M2 · Keychain** | Keys, identities, certificates, private agent, known hosts |
 | ✅ | **M3 · Terminal power** | Themes, split panes, broadcast input, find, command palette |
-| ⏭️ | M4 · Connection extras | Jump chains, proxies, agent forwarding, Mosh, Telnet, Serial |
-| | M5 · SFTP | Dual-pane SFTP client with transfers and edit-and-upload |
+| ✅ | **M4 · Connection extras** | Jump chains, proxies, agent forwarding, Mosh, Telnet, Serial |
+| ⏭️ | M5 · SFTP | Dual-pane SFTP client with transfers and edit-and-upload |
 | | M6 · Port forwarding | Local, remote and dynamic rules with auto-start |
 | | M7 · Snippets | Snippet packages, multi-host runs, variables |
 | | M8 · Workspaces & logs | Workspace templates, session logs with search and replay |
@@ -138,5 +146,6 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 - [M1 plan](docs/superpowers/plans/2026-11-06-bowline-m1-foundation.md): the task-by-task plan for Foundation
 - [M2 plan](docs/superpowers/plans/2026-11-06-bowline-m2-keychain.md): the task-by-task plan for Keychain, including where it departs from the spec and why
 - [M3 notes](docs/superpowers/plans/2026-11-07-bowline-m3-terminal.md): what Terminal power shipped, what it skipped, and a manual checklist
+- [M4 notes](docs/superpowers/plans/2026-11-07-bowline-m4-connection.md): what Connection extras shipped, what it skipped, and a manual checklist
 
 <sub>Bowline is an independent project and is not affiliated with or endorsed by Termius.</sub>

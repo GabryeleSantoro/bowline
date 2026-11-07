@@ -69,6 +69,8 @@ struct BowlineCommands: Commands {
                 .keyboardShortcut("t")
             Button("Local Terminal") { model.openLocalTerminal() }
                 .keyboardShortcut("l")
+            Button("Serial Connection…") { model.showSerial = true }
+                .keyboardShortcut("s", modifiers: [.command, .option])
             Divider()
             Button((model.currentTabIndex.map { model.tabs[$0].layout.panes.count } ?? 0) > 1 ? "Close Pane" : "Close Tab") {
                 model.closeCurrentTab()

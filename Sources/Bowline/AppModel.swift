@@ -69,6 +69,9 @@ final class AppModel {
     var prompts: [PendingPrompt] = []
     var hostDraft: HostDraft?
     var groupDraft: GroupDraft?
+    var showSerial = false
+    /// The serial settings last connected with, so the sheet reopens with them.
+    var lastSerial: SerialConfig?
     var searchFocusRequest = 0
 
     @ObservationIgnored let paths = RuntimePaths.standard
@@ -175,13 +178,20 @@ final class AppModel {
 
     // MARK: Sessions & tabs
 
-    private func makeSession(_ host: Host) -> TerminalSession {
+    private func makeSession(_ host: Host, verbose: Bool = false) -> TerminalSession {
         TerminalSession(title: host.displayName, hostID: host.id,
-                        kind: .ssh(vault.resolve(host), alias: SSHConfig.alias(for: host.id)), model: self)
+                        kind: .host(vault.resolve(host), alias: SSHConfig.alias(for: host.id)), model: self, verbose: verbose)
     }
 
-    func connect(_ host: Host) {
-        openTab([makeSession(host)])
+    func connect(_ host: Host, verbose: Bool = false) {
+        openTab([makeSession(host, verbose: verbose)])
+    }
+
+    func openSerial(_ config: SerialConfig) {
+        lastSerial = config
+        let name = URL(filePath: config.path).lastPathComponent
+        openTab([TerminalSession(title: name.hasPrefix("cu.") ? String(name.dropFirst(3)) : name, hostID: nil,
+                                 kind: .serial(config), model: self)])
     }
 
     func connect(group id: UUID) {
@@ -190,7 +200,7 @@ final class AppModel {
 
     /// One tab with a pane per host (first 16).
     func connectInSplit(_ hosts: [Host]) {
-        openTab(hosts.prefix(PaneLayout.maxPanes).map(makeSession))
+        openTab(hosts.prefix(PaneLayout.maxPanes).map { makeSession($0) })
     }
 
     func openLocalTerminal() {
@@ -231,7 +241,7 @@ final class AppModel {
     func splitCurrent(_ axis: PaneLayout.Axis) {
         guard let t = currentTabIndex, let focused = session(tabs[t].focus),
               tabs[t].layout.panes.count < PaneLayout.maxPanes else { return NSSound.beep() }
-        let new = vault.hosts.first { $0.id == focused.hostID }.map(makeSession)
+        let new = vault.hosts.first { $0.id == focused.hostID }.map { makeSession($0) }
             ?? (focused.hostID == nil ? localSession() : TerminalSession(title: focused.title, hostID: focused.hostID, kind: focused.kind, model: self))
         sessions.append(new)
         tabs[t].layout = tabs[t].layout.splitting(focused.id, with: new.id, axis: axis)
@@ -344,9 +354,11 @@ final class AppModel {
         return token
     }
 
+    /// This binary: ssh runs it as askpass, telnet and serial sessions as their relay.
+    var executable: String { Bundle.main.executablePath ?? CommandLine.arguments[0] }
+
     func askpassEnv(token: String) -> AskpassEnv {
-        AskpassEnv(executable: Bundle.main.executablePath ?? CommandLine.arguments[0],
-                   socket: paths.askpassSocket.path, token: token)
+        AskpassEnv(executable: executable, socket: paths.askpassSocket.path, token: token)
     }
 
     /// Environment for ssh-keygen / ssh-add / a one-off ssh: the allow-listed parent env plus askpass.
@@ -371,8 +383,14 @@ final class AppModel {
             tabs[t].focus = session.id
         }
         let message = entry.subject.map { request.prompt.replacingOccurrences(of: "(stdin)", with: $0) } ?? request.prompt
+        // "Save password" saves to the hop the prompt is for, not to the host at the end of the chain.
+        var hostID = session.hostID
+        if case let .password(user, host) = kind, case let .host(c, _) = session.kind,
+           let i = AutoAnswerPolicy.link(in: c.chain, user: user, host: host), i < c.jumps.count {
+            hostID = c.jumps[i].hostID
+        }
         let answer: String? = await withCheckedContinuation { continuation in
-            prompts.append(PendingPrompt(sessionID: session.id, sessionTitle: session.title, hostID: session.hostID,
+            prompts.append(PendingPrompt(sessionID: session.id, sessionTitle: session.title, hostID: hostID,
                                          kind: kind, message: message) { continuation.resume(returning: $0) })
         }
         return AskpassResponse(answer: answer)

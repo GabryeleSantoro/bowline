@@ -37,6 +37,7 @@ struct RootView: View {
         .sheet(item: Binding(get: { model.prompts.first }, set: { _ in })) { PromptSheet(prompt: $0) }
         .sheet(item: $model.hostDraft) { HostEditor(draft: $0) }
         .sheet(item: $model.groupDraft) { GroupEditor(draft: $0) }
+        .sheet(isPresented: $model.showSerial) { SerialSheet(last: model.lastSerial) }
         .alert("Error", isPresented: Binding(get: { model.saveError != nil }, set: { if !$0 { model.saveError = nil } })) {
             Button("OK") {}
         } message: {
@@ -306,7 +307,11 @@ struct TerminalPane: View {
                             .foregroundStyle(.secondary)
                         VStack(spacing: 3) {
                             Text("Disconnected").font(.headline)
-                            Text(code.map { "Exit code \($0)" } ?? "The session ended").foregroundStyle(.secondary)
+                            if let at = session.reconnectAt {
+                                Text("Reconnecting in \(Text(at, style: .timer))").foregroundStyle(.secondary).monospacedDigit()
+                            } else {
+                                Text(code.map { "Exit code \($0)" } ?? "The session ended").foregroundStyle(.secondary)
+                            }
                         }
                         HStack {
                             Button("Close") { model.close(session.id) }

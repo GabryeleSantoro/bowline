@@ -2,19 +2,29 @@ import Foundation
 
 extension VaultData {
     public static let defaultPort = 22
+    public static let telnetPort = 23
 
     /// Per-field inheritance: host first, then each ancestor group nearest-first, then defaults.
     /// An identity counts at the level that picks it, filling that level's empty fields.
-    public func resolve(_ host: Host) -> ResolvedConnection {
+    /// Jump hops resolve with their own settings but not their own chains, so a chain can't loop.
+    public func resolve(_ host: Host, withJumps: Bool = true) -> ResolvedConnection {
         let chain = ([host.settings] + ancestors(of: host.groupID).map(\.settings)).map(expandIdentity)
         let keyID = chain.lazy.compactMap(\.keyID).first
+        let transport = chain.lazy.compactMap(\.transport).first ?? .ssh
+        let jumpIDs = withJumps ? chain.lazy.compactMap(\.jumpHostIDs).first ?? [] : []
         return ResolvedConnection(
             address: host.address,
-            port: chain.lazy.compactMap(\.port).first ?? Self.defaultPort,
+            port: chain.lazy.compactMap(\.port).first ?? (transport == .telnet ? Self.telnetPort : Self.defaultPort),
             username: chain.lazy.compactMap(\.username).first,
             password: chain.lazy.compactMap(\.password).first,
             key: keyID.flatMap { id in keys.first { $0.id == id } },
-            themeName: chain.lazy.compactMap(\.themeName).first
+            themeName: chain.lazy.compactMap(\.themeName).first,
+            transport: transport,
+            jumps: jumpIDs.filter { $0 != host.id }.compactMap { id in
+                hosts.first { $0.id == id }.map { JumpHop(hostID: id, connection: resolve($0, withJumps: false)) }
+            },
+            proxy: chain.lazy.compactMap(\.proxy).first,
+            forwardAgent: chain.lazy.compactMap(\.forwardAgent).first ?? false
         )
     }
 

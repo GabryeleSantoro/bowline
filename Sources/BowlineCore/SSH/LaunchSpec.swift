@@ -43,9 +43,31 @@ public enum Launch {
         return env
     }
 
-    public static func ssh(configFile: URL, alias: String, askpass: AskpassEnv, base: [String: String]) -> LaunchSpec {
+    /// `verbose` adds `-v`: ssh's debug log then prints into the terminal itself.
+    public static func ssh(configFile: URL, alias: String, askpass: AskpassEnv, base: [String: String],
+                           verbose: Bool = false) -> LaunchSpec {
         let env = terminalEnvironment(base).merging(askpass.variables) { $1 }
-        return LaunchSpec(executable: "/usr/bin/ssh", args: ["-F", configFile.path, alias], environment: env, execName: nil)
+        return LaunchSpec(executable: "/usr/bin/ssh", args: (verbose ? ["-v"] : []) + ["-F", configFile.path, alias],
+                          environment: env, execName: nil)
+    }
+
+    /// Homebrew's mosh, if installed. Never bundled (GPL).
+    public static var moshPath: String? {
+        ["/opt/homebrew/bin/mosh", "/usr/local/bin/mosh"].first(where: FileManager.default.isExecutableFile)
+    }
+
+    /// mosh signs in with our ssh and config, then starts `mosh-client`, which it finds on PATH next to itself.
+    /// ponytail: mosh replaces the ProxyCommand, so jump chains and proxies don't apply to mosh hosts.
+    public static func mosh(_ mosh: String, configFile: URL, alias: String, askpass: AskpassEnv, base: [String: String]) -> LaunchSpec {
+        var env = terminalEnvironment(base).merging(askpass.variables) { $1 }
+        env["PATH"] = URL(filePath: mosh).deletingLastPathComponent().path + ":" + (env["PATH"] ?? "")
+        let conf = "'" + configFile.path.replacingOccurrences(of: "'", with: "'\\''") + "'" // mosh splits --ssh like a shell
+        return LaunchSpec(executable: mosh, args: ["--ssh=/usr/bin/ssh -F \(conf)", "--", alias], environment: env, execName: nil)
+    }
+
+    /// Bowline itself as a telnet or serial relay (`Bridge`).
+    public static func bridge(_ executable: String, _ args: [String], base: [String: String]) -> LaunchSpec {
+        LaunchSpec(executable: executable, args: args, environment: terminalEnvironment(base), execName: nil)
     }
 
     public static func localShell(_ shell: String, base: [String: String]) -> LaunchSpec {

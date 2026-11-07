@@ -6,7 +6,9 @@ import SwiftTerm
 @MainActor @Observable
 final class TerminalSession: Identifiable {
     enum Kind {
-        case ssh(ResolvedConnection, alias: String)
+        /// A vault host, over its transport (ssh, mosh or telnet).
+        case host(ResolvedConnection, alias: String)
+        case serial(SerialConfig)
         case local(shell: String)
     }
 
@@ -19,7 +21,11 @@ final class TerminalSession: Identifiable {
     var title: String
     let hostID: UUID?
     let kind: Kind
+    /// ssh `-v`: the debug log prints into the terminal.
+    let verbose: Bool
     var state: State = .running
+    /// When an automatic reconnect is due; `nil` when none is scheduled.
+    var reconnectAt: Date?
 
     @ObservationIgnored let view: TermView
     @ObservationIgnored private weak var model: AppModel?
@@ -27,14 +33,17 @@ final class TerminalSession: Identifiable {
     @ObservationIgnored private var configFile: URL?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var closed = false
+    @ObservationIgnored private var launchedAt = Date.distantPast
+    @ObservationIgnored private var retries = 0
 
     /// The host's own theme, if it (or its group) picked one.
-    var themeName: String? { if case let .ssh(c, _) = kind { c.themeName } else { nil } }
+    var themeName: String? { if case let .host(c, _) = kind { c.themeName } else { nil } }
 
-    init(title: String, hostID: UUID?, kind: Kind, model: AppModel) {
+    init(title: String, hostID: UUID?, kind: Kind, model: AppModel, verbose: Bool = false) {
         self.title = title
         self.hostID = hostID
         self.kind = kind
+        self.verbose = verbose
         self.model = model
         view = TermView(frame: CGRect(x: 0, y: 0, width: 800, height: 500),
                         font: nil, options: TerminalOptions(scrollback: 10_000))
@@ -48,45 +57,78 @@ final class TerminalSession: Identifiable {
         guard let model else { return }
         if started { view.feed(text: "\r\n\u{1B}[2m— reconnecting —\u{1B}[0m\r\n") }
         started = true
+        reconnectAt = nil
         let base = Launch.baseEnvironment(ProcessInfo.processInfo.environment)
         switch kind {
         case let .local(shell):
             launch(Launch.localShell(shell, base: base), directory: FileManager.default.homeDirectoryForCurrentUser.path)
-        case let .ssh(connection, alias):
+        case let .serial(config):
+            launch(Launch.bridge(model.executable, config.arguments, base: base), directory: nil)
+        case let .host(connection, _) where connection.transport == .telnet:
+            guard let address = try? SSHConfig.validAddress(connection.address) else { return fail("Cannot connect: invalid address.") }
+            launch(Launch.bridge(model.executable, ["--telnet", address, "\(connection.port)"], base: base), directory: nil)
+        case let .host(connection, alias):
+            let mosh = connection.transport == .mosh ? Launch.moshPath : nil
+            if connection.transport == .mosh, mosh == nil {
+                return fail("Mosh isn't installed. Install it with “brew install mosh”, or set this host to SSH.")
+            }
             let file: URL
             do {
                 file = try model.writeSessionConfig(connection, alias: alias, name: id.uuidString)
             } catch {
-                view.feed(text: "Cannot connect: invalid host settings (\(error)).\r\n")
-                state = .exited(nil)
-                return
+                return fail("Cannot connect: invalid host settings (\(error)).")
             }
             configFile = file
             let token = model.registerAuth(AutoAnswerPolicy(connection: connection), session: id)
             self.token = token
-            let spec = Launch.ssh(configFile: file, alias: alias, askpass: model.askpassEnv(token: token), base: base)
-            guard let key = connection.key else {
+            let askpass = model.askpassEnv(token: token)
+            let spec = mosh.map { Launch.mosh($0, configFile: file, alias: alias, askpass: askpass, base: base) }
+                ?? Launch.ssh(configFile: file, alias: alias, askpass: askpass, base: base, verbose: verbose)
+            let keys = connection.chain.compactMap(\.key)
+            guard !keys.isEmpty else {
                 launch(spec, directory: nil)
                 return
             }
-            // ssh only sees the public key; the private half has to be in the agent before it starts.
+            // ssh only sees public keys; the private halves (the host's and its hops') must be in the agent first.
             state = .running
-            view.feed(text: "\u{1B}[2m— loading key “\(key.label)” —\u{1B}[0m\r\n")
+            view.feed(text: "\u{1B}[2m— loading \(keys.map { "“\($0.label)”" }.joined(separator: ", ")) —\u{1B}[0m\r\n")
             Task {
                 do {
-                    try await model.ensureKeyLoaded(key, session: id)
+                    try await model.ensureKeysLoaded(for: connection, session: id)
                     if !closed { launch(spec, directory: nil) }
                 } catch {
-                    view.feed(text: "Cannot load key “\(key.label)”: \(error)\r\n")
-                    state = .exited(nil)
+                    fail("Cannot load key: \(error)")
                     cleanup()
                 }
             }
         }
     }
 
+    private func fail(_ message: String) {
+        view.feed(text: message + "\r\n")
+        state = .exited(nil)
+    }
+
+    /// ssh exits 255 when the connection fails or drops. A session that ran for a while is retried with backoff
+    /// (1, 2, 4 … 30 s, 8 tries); one that fails straight away (bad address, wrong password) is left alone.
+    private func scheduleReconnect(after code: Int32?) {
+        guard code == 255, case let .host(c, _) = kind, c.transport == .ssh, !closed,
+              UserDefaults.standard.object(forKey: "autoReconnect") as? Bool ?? true else { return }
+        if Date.now.timeIntervalSince(launchedAt) > 10 { retries = 0 } else if retries == 0 || retries >= 8 { return }
+        let delay = min(1 << retries, 30)
+        retries += 1
+        let at = Date.now.addingTimeInterval(TimeInterval(delay))
+        reconnectAt = at
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !closed, reconnectAt == at else { return }
+            start()
+        }
+    }
+
     private func launch(_ spec: LaunchSpec, directory: String?) {
         state = .running
+        launchedAt = .now
         view.startProcess(executable: spec.executable, args: spec.args, environment: spec.environmentList,
                           execName: spec.execName, currentDirectory: directory)
     }
@@ -176,5 +218,6 @@ extension TerminalSession: LocalProcessTerminalViewDelegate {
     func processTerminated(source: TerminalView, exitCode: Int32?) {
         state = .exited(exitCode)
         cleanup()
+        scheduleReconnect(after: exitCode)
     }
 }

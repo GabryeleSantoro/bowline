@@ -40,16 +40,16 @@ public enum PromptKind: Equatable, Sendable {
     }
 }
 
-/// Decides which prompts the vault answers without asking. A stored password is sent once;
+/// Decides which prompts the vault answers without asking. A stored password is sent once per hop of the chain;
 /// if the server asks again it was wrong, so the retry goes to the user.
 /// A key passphrase is sent to every `.passphrase` prompt: ssh-keygen asks twice when generating,
 /// and ssh-add's retry after a wrong one has different text, classified `.other`.
 public struct AutoAnswerPolicy: Sendable {
     let connection: ResolvedConnection?
     let passphrase: String?
-    var passwordUsed = false
+    var usedPasswords: Set<Int> = []
 
-    /// For ssh sessions: answers the host's password prompt.
+    /// For ssh sessions: answers the password prompts of the host and its jump hops.
     public init(connection: ResolvedConnection) {
         self.connection = connection
         self.passphrase = nil
@@ -63,13 +63,21 @@ public struct AutoAnswerPolicy: Sendable {
 
     public mutating func autoAnswer(_ kind: PromptKind) -> String? {
         if kind == .passphrase { return passphrase }
-        guard case let .password(user, host) = kind, !passwordUsed,
-              let connection, let password = connection.password else { return nil }
-        let address = (try? SSHConfig.validAddress(connection.address)) ?? connection.address
-        guard host.caseInsensitiveCompare(address) == .orderedSame,
-              connection.username == nil || connection.username == user else { return nil }
-        passwordUsed = true
+        guard case let .password(user, host) = kind, let chain = connection?.chain,
+              let i = Self.link(in: chain, user: user, host: host, skipping: usedPasswords),
+              let password = chain[i].password else { return nil }
+        usedPasswords.insert(i)
         return password
+    }
+
+    /// The first link of the chain (hops, then the host) that a `user@host` prompt can be for.
+    public static func link(in chain: [ResolvedConnection], user: String, host: String, skipping: Set<Int> = []) -> Int? {
+        chain.indices.first { i in
+            let c = chain[i]
+            let address = (try? SSHConfig.validAddress(c.address)) ?? c.address
+            return !skipping.contains(i) && host.caseInsensitiveCompare(address) == .orderedSame
+                && (c.username == nil || c.username == user)
+        }
     }
 }
 
