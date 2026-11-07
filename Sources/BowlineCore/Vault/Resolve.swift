@@ -13,7 +13,8 @@ extension VaultData {
             port: chain.lazy.compactMap(\.port).first ?? Self.defaultPort,
             username: chain.lazy.compactMap(\.username).first,
             password: chain.lazy.compactMap(\.password).first,
-            key: keyID.flatMap { id in keys.first { $0.id == id } }
+            key: keyID.flatMap { id in keys.first { $0.id == id } },
+            themeName: chain.lazy.compactMap(\.themeName).first
         )
     }
 
