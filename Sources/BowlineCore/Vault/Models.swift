@@ -11,16 +11,31 @@ public struct ConnectionSettings: Codable, Hashable, Sendable {
     public var identityID: UUID?
     /// Terminal theme; `nil` at every level = the app's light/dark theme.
     public var themeName: String?
+    public var transport: Transport?
+    /// Hosts to hop through, first hop first. `[]` = connect directly even if a group sets a chain.
+    public var jumpHostIDs: [UUID]?
+    /// `socks5://host:port`, `socks4://host:port` or `http://host:port` (no credentials).
+    public var proxy: String?
+    public var forwardAgent: Bool?
 
     public init(port: Int? = nil, username: String? = nil, password: String? = nil,
-                keyID: UUID? = nil, identityID: UUID? = nil, themeName: String? = nil) {
+                keyID: UUID? = nil, identityID: UUID? = nil, themeName: String? = nil,
+                transport: Transport? = nil, jumpHostIDs: [UUID]? = nil, proxy: String? = nil, forwardAgent: Bool? = nil) {
         self.port = port
         self.username = username
         self.password = password
         self.keyID = keyID
         self.identityID = identityID
         self.themeName = themeName
+        self.transport = transport
+        self.jumpHostIDs = jumpHostIDs
+        self.proxy = proxy
+        self.forwardAgent = forwardAgent
     }
+}
+
+public enum Transport: String, Codable, CaseIterable, Sendable {
+    case ssh, mosh, telnet
 }
 
 /// A private key kept inside the sealed vault. It reaches ssh only through the private agent.
@@ -134,14 +149,39 @@ public struct ResolvedConnection: Equatable, Sendable {
     public var password: String?
     public var key: SSHKey?
     public var themeName: String?
+    public var transport: Transport
+    public var jumps: [JumpHop]
+    public var proxy: String?
+    public var forwardAgent: Bool
 
     public init(address: String, port: Int, username: String?, password: String?, key: SSHKey? = nil,
-                themeName: String? = nil) {
+                themeName: String? = nil, transport: Transport = .ssh, jumps: [JumpHop] = [],
+                proxy: String? = nil, forwardAgent: Bool = false) {
         self.address = address
         self.port = port
         self.username = username
         self.password = password
         self.key = key
         self.themeName = themeName
+        self.transport = transport
+        self.jumps = jumps
+        self.proxy = proxy
+        self.forwardAgent = forwardAgent
     }
+
+    /// The jump hops, then the host itself: everything ssh signs in to.
+    public var chain: [ResolvedConnection] { jumps.map(\.connection) + [self] }
+}
+
+/// One hop of a jump chain, resolved with its own settings (its own chain is ignored).
+public struct JumpHop: Equatable, Sendable {
+    public var hostID: UUID
+    public var connection: ResolvedConnection
+
+    public init(hostID: UUID, connection: ResolvedConnection) {
+        self.hostID = hostID
+        self.connection = connection
+    }
+
+    public var alias: String { SSHConfig.alias(for: hostID) }
 }

@@ -9,9 +9,17 @@ struct SettingsView: View {
     @AppStorage("cursorStyle") private var cursorStyle = "block"
     @AppStorage("cursorBlink") private var cursorBlink = true
     @AppStorage("optionAsMeta") private var optionAsMeta = false
+    @AppStorage("autoReconnect") private var autoReconnect = true
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Reconnect automatically when a connection drops", isOn: $autoReconnect)
+            } header: {
+                Text("Connection")
+            } footer: {
+                Text("Retries SSH sessions for about two minutes. Mosh sessions survive drops on their own.").foregroundStyle(.secondary)
+            }
             Section("Terminal") {
                 TextField("Local shell", text: $localShell,
                           prompt: Text(ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"))

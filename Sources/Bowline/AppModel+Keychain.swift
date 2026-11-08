@@ -5,9 +5,9 @@ import Foundation
 extension AppModel {
     // MARK: Session configs
 
-    /// Writes `<run>/sessions/<name>.conf` (0600) and, for a key, the public files it points at.
+    /// Writes `<run>/sessions/<name>.conf` (0600) and the public key files it points at (host and jump hops).
     func writeSessionConfig(_ c: ResolvedConnection, alias: String, name: String) throws -> URL {
-        if let key = c.key { try KeyTool.writePublicFiles(for: key, paths: paths) }
+        for key in c.chain.compactMap(\.key) { try KeyTool.writePublicFiles(for: key, paths: paths) }
         let text = try SSHConfig.render(c, alias: alias, paths: paths)
         let file = paths.sessionsDir.appending(path: "\(name).conf")
         guard FileManager.default.createFile(atPath: file.path, contents: Data(text.utf8),
@@ -26,6 +26,11 @@ extension AppModel {
     }
 
     // MARK: Agent
+
+    /// The keys of the host and of every jump hop, in chain order.
+    func ensureKeysLoaded(for c: ResolvedConnection, session: UUID?) async throws {
+        for key in c.chain.compactMap(\.key) { try await ensureKeyLoaded(key, session: session) }
+    }
 
     /// Loads a key into the private agent once per app run. Concurrent callers share one load,
     /// so a group Quick Connect asks for an unsaved passphrase once.
@@ -108,7 +113,7 @@ extension AppModel {
         let alias = SSHConfig.alias(for: host.id)
         let conf = try writeSessionConfig(connection, alias: alias, name: "export-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: conf) }
-        if let hostKey = connection.key { try await ensureKeyLoaded(hostKey, session: nil) }
+        try await ensureKeysLoaded(for: connection, session: nil)
         _ = try await withToken(AutoAnswerPolicy(connection: connection)) { env in
             try await Tool.run("/usr/bin/ssh", ["-F", conf.path, alias, KeyExport.remoteCommand], stdin: input, environment: env).checked()
         }

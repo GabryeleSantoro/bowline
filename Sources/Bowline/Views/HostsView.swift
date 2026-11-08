@@ -258,6 +258,9 @@ struct HostsView: View {
             }
             if let host = selected.first, selected.count == 1 {
                 Divider()
+                if model.vault.resolve(host).transport == .ssh {
+                    Button("Connect with Debug Log") { model.connect(host, verbose: true) }
+                }
                 Button("Edit…") { model.hostDraft = .init(host: host, isNew: false) }
                 Button("Duplicate") { model.duplicate(host) }
                 Button("Copy SSH Command") {

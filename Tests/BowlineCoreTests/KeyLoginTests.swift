@@ -64,10 +64,10 @@ private final class TestServer {
     }
 
     /// Runs `echo OK` the way a Bowline session would; askpass always fails, so any prompt fails the login.
-    func login(_ key: SSHKey) async throws -> ToolResult {
+    func login(_ key: SSHKey, jumps: [JumpHop] = []) async throws -> ToolResult {
         try KeyTool.writePublicFiles(for: key, paths: paths)
         let conf = paths.sessionsDir.appending(path: "t.conf")
-        let c = ResolvedConnection(address: "127.0.0.1", port: port, username: NSUserName(), password: nil, key: key)
+        let c = ResolvedConnection(address: "127.0.0.1", port: port, username: NSUserName(), password: nil, key: key, jumps: jumps)
         try SSHConfig.render(c, alias: "bowline-t", paths: paths).write(to: conf, atomically: true, encoding: .utf8)
         return try await Tool.run("/usr/bin/ssh", ["-F", conf.path, "bowline-t", "echo", "OK"], environment: [
             "SSH_ASKPASS": "/usr/bin/false", "SSH_ASKPASS_REQUIRE": "force", "PATH": "/usr/bin:/bin", "HOME": dir.path,
@@ -116,6 +116,22 @@ private func generatedKey() async throws -> SSHKey {
     key.certificate = try await server.certificate(for: key.publicKey)
     let r = try await server.login(key)
     #expect(r.stdout == "OK\n", "ssh failed: \(r.stderr)")
+}
+
+/// M4 acceptance: a two-hop chain (this sshd → this sshd → this sshd) signs in three times, all through the agent.
+@Test func twoHopChainReachesHost() async throws {
+    let server = try await TestServer()
+    defer { server.stop() }
+    let key = try await generatedKey()
+    try server.authorize(key.publicKey)
+    let agent = try await SSHAgent.start(socket: server.paths.agentSocket.path)
+    defer { agent.stop() }
+    try await agent.add(privateKey: key.privateKey, environment: askpass("pw"))
+    let hop = ResolvedConnection(address: "127.0.0.1", port: server.port, username: NSUserName(), password: nil, key: key)
+    let r = try await server.login(key, jumps: [JumpHop(hostID: UUID(), connection: hop), JumpHop(hostID: UUID(), connection: hop)])
+    #expect(r.stdout == "OK\n", "ssh failed: \(r.stderr)")
+    let log = try String(contentsOfFile: server.file("sshd.log"), encoding: .utf8)
+    #expect(log.components(separatedBy: "Accepted publickey").count - 1 == 3, "sshd log:\n\(log)")
 }
 
 @Test func writesPublicFilesAndDropsStaleCertificate() throws {
