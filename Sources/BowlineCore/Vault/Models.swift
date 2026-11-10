@@ -88,6 +88,8 @@ public struct Host: Codable, Hashable, Identifiable, Sendable {
     public var groupID: UUID?
     public var tags: [String]
     public var settings: ConnectionSettings
+    /// Remote folders saved in the SFTP browser. Optional so vaults from before M5 keep decoding.
+    public var bookmarks: [String]?
 
     public init(id: UUID = UUID(), label: String, address: String, groupID: UUID? = nil,
                 tags: [String] = [], settings: ConnectionSettings = .init()) {

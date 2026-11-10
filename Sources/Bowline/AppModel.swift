@@ -6,6 +6,7 @@ typealias Host = BowlineCore.Host
 
 enum TabSelection: Hashable {
     case vault
+    case sftp
     case tab(UUID)
 }
 
@@ -73,6 +74,11 @@ final class AppModel {
     /// The serial settings last connected with, so the sheet reopens with them.
     var lastSerial: SerialConfig?
     var searchFocusRequest = 0
+    /// The SFTP tab: left starts on this Mac, right on a host picker.
+    let filePanes = [FilePane(), FilePane()]
+    var transfers: [TransferJob] = []
+    var edits: [EditedFile] = []
+    var conflict: ConflictPrompt?
 
     @ObservationIgnored let paths = RuntimePaths.standard
     @ObservationIgnored private var store: VaultStore?
@@ -83,6 +89,7 @@ final class AppModel {
     @ObservationIgnored var agent: SSHAgent?
     @ObservationIgnored var loadedKeys: Set<UUID> = []
     @ObservationIgnored var keyLoads: [UUID: Task<Void, Error>] = [:]
+    @ObservationIgnored var editWatch: Task<Void, Never>?
 
     private init() {
         do {
@@ -115,6 +122,7 @@ final class AppModel {
             self?.agent = agent
             return agent
         }
+        open(.local, in: filePanes[0])
     }
 
     // MARK: Vault
@@ -316,7 +324,7 @@ final class AppModel {
         tabs.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
     }
 
-    private var tabOrder: [TabSelection] { [.vault] + tabs.map { .tab($0.id) } }
+    private var tabOrder: [TabSelection] { [.vault, .sftp] + tabs.map { .tab($0.id) } }
 
     func selectTab(at index: Int) {
         if tabOrder.indices.contains(index) { selection = tabOrder[index] }
@@ -342,6 +350,7 @@ final class AppModel {
         saveTask?.cancel()
         if let store, loadError == nil { try? store.save(vault) }
         sessions.forEach { $0.terminate() }
+        shutdownFiles()
         askpass?.stop()
         agent?.stop()
     }
@@ -377,20 +386,33 @@ final class AppModel {
             auth[request.token] = entry
             return AskpassResponse(answer: answer)
         }
-        guard let session = sessions.first(where: { $0.id == entry.sessionID }) else { return AskpassResponse(answer: nil) }
-        if let t = tabIndex(containing: session.id) {
-            selection = .tab(tabs[t].id)
-            tabs[t].focus = session.id
+        // The owner is a terminal session or an SFTP pane that is signing in.
+        let ownerTitle: String, connection: ResolvedConnection?
+        var hostID: UUID?
+        if let session = sessions.first(where: { $0.id == entry.sessionID }) {
+            if let t = tabIndex(containing: session.id) {
+                selection = .tab(tabs[t].id)
+                tabs[t].focus = session.id
+            }
+            ownerTitle = session.title
+            hostID = session.hostID
+            connection = if case let .host(c, _) = session.kind { c } else { nil }
+        } else if let pane = filePanes.first(where: { $0.owner == entry.sessionID && $0.hostID != nil }) {
+            selection = .sftp
+            ownerTitle = "SFTP · \(pane.title)"
+            hostID = pane.hostID
+            connection = pane.connection
+        } else {
+            return AskpassResponse(answer: nil)
         }
         let message = entry.subject.map { request.prompt.replacingOccurrences(of: "(stdin)", with: $0) } ?? request.prompt
         // "Save password" saves to the hop the prompt is for, not to the host at the end of the chain.
-        var hostID = session.hostID
-        if case let .password(user, host) = kind, case let .host(c, _) = session.kind,
+        if case let .password(user, host) = kind, let c = connection,
            let i = AutoAnswerPolicy.link(in: c.chain, user: user, host: host), i < c.jumps.count {
             hostID = c.jumps[i].hostID
         }
         let answer: String? = await withCheckedContinuation { continuation in
-            prompts.append(PendingPrompt(sessionID: session.id, sessionTitle: session.title, hostID: hostID,
+            prompts.append(PendingPrompt(sessionID: entry.sessionID, sessionTitle: ownerTitle, hostID: hostID,
                                          kind: kind, message: message) { continuation.resume(returning: $0) })
         }
         return AskpassResponse(answer: answer)

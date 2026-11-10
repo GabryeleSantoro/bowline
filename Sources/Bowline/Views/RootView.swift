@@ -24,6 +24,7 @@ struct RootView: View {
                         HostsView()
                     }
                 }
+                content(for: .sftp) { SFTPView() }
                 ForEach(model.tabs) { tab in
                     content(for: .tab(tab.id)) {
                         PaneTree(layout: tab.layout, tab: tab, tabActive: model.selection == .tab(tab.id) && model.palette == nil)
@@ -78,6 +79,9 @@ struct TabStrip: View {
         HStack(spacing: 4) {
             TabItem(title: "Vault", icon: "server.rack", selected: model.selection == .vault) {
                 model.selection = .vault
+            }
+            TabItem(title: "SFTP", icon: "folder", selected: model.selection == .sftp) {
+                model.selection = .sftp
             }
             if !model.tabs.isEmpty {
                 Divider().frame(height: 16).padding(.horizontal, 2)
