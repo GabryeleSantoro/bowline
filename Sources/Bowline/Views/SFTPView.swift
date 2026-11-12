@@ -64,6 +64,7 @@ private struct FilePaneView: View {
             content
         }
         .frame(minWidth: 340)
+        .focusedValue(\.filePane, pane)
         .onChange(of: pane.path, initial: true) { pathText = pane.path }
         .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
@@ -213,7 +214,7 @@ private struct FilePaneView: View {
             .width(min: 80, ideal: 92)
         } rows: {
             ForEach(pane.visible) { e in
-                TableRow(e).draggable(dragURL(e.name))
+                TableRow(e).draggable(dragItem(e))
             }
         }
         .contextMenu(forSelectionType: String.self) { names in
@@ -229,15 +230,22 @@ private struct FilePaneView: View {
         .overlay { if dropTargeted { Rectangle().strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false) } }
     }
 
-    /// Local rows drag as file URLs (so Finder understands them); remote rows as `bowline-sftp://<pane>/<path>`.
-    private func dragURL(_ name: String) -> URL {
-        let path = pane.fullPath(name)
-        if pane.isLocal { return URL(filePath: path) }
+    /// Local rows drag as file URLs (so Finder understands them); remote rows as `bowline-sftp://<pane>/<path>`,
+    /// plus a file promise that Finder redeems by downloading the row.
+    private func dragItem(_ e: FileEntry) -> DraggedFile {
+        let path = pane.fullPath(e.name)
+        let folder = e.attributes.isDirectory
+        if pane.isLocal { return DraggedFile(url: URL(filePath: path), name: e.name, isDirectory: folder, download: nil) }
         var c = URLComponents()
         c.scheme = AppModel.dragScheme
         c.host = pane.id.uuidString
         c.path = path
-        return c.url ?? URL(filePath: "/")
+        let url = c.url ?? URL(filePath: "/")
+        guard let volume = pane.volume else { return DraggedFile(url: url, name: e.name, isDirectory: folder, download: nil) }
+        let title = pane.title
+        return DraggedFile(url: url, name: e.name, isDirectory: folder) { [model] in
+            try await model.download(path, from: volume, title: title)
+        }
     }
 
     @ViewBuilder
@@ -274,8 +282,46 @@ private struct FilePaneView: View {
         panel.directoryURL = URL(filePath: "/Applications")
         panel.allowedContentTypes = [.application]
         panel.prompt = "Open"
+        let ext = OpenWithMemory.extensionOf(name)
+        let always = NSButton(checkboxWithTitle: "Always open “.\(ext)” files with this app", target: nil, action: nil)
+        if !ext.isEmpty {
+            let box = NSStackView(views: [always])
+            box.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+            box.frame.size = box.fittingSize
+            panel.accessoryView = box
+            panel.isAccessoryViewDisclosed = true
+        }
         guard panel.runModal() == .OK, let app = panel.url else { return }
+        if !ext.isEmpty, always.state == .on { OpenWithMemory.remember(app, for: name) }
         model.openFile(name, in: pane, with: app)
+    }
+}
+
+extension FocusedValues {
+    /// The SFTP pane holding keyboard focus: View → Refresh (⌘R) and Show Hidden Files (⇧⌘.) act on it.
+    @Entry var filePane: FilePane?
+}
+
+/// A dragged row. Bowline's panes read the URL; Finder takes a remote row's file promise, downloaded on drop.
+private struct DraggedFile: Transferable {
+    let url: URL
+    let name: String
+    let isDirectory: Bool
+    let download: (@Sendable () async throws -> URL)?
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation { $0.url }
+        FileRepresentation(exportedContentType: .folder, exporting: file)
+            .exportingCondition { $0.download != nil && $0.isDirectory }
+            .suggestedFileName { $0.name }
+        FileRepresentation(exportedContentType: .data, exporting: file)
+            .exportingCondition { $0.download != nil && !$0.isDirectory }
+            .suggestedFileName { $0.name }
+    }
+
+    private static func file(_ item: DraggedFile) async throws -> SentTransferredFile {
+        guard let download = item.download else { throw CancellationError() }
+        return SentTransferredFile(try await download())
     }
 }
 

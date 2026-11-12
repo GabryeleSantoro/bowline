@@ -58,7 +58,8 @@ final class TransferJob: Identifiable {
     @ObservationIgnored let target: any FileVolume
     @ObservationIgnored let targetPath: String
     @ObservationIgnored var task: Task<Void, Never>?
-    @ObservationIgnored var completion: (() -> Void)?
+    /// Called once when the job ends, however it ends.
+    @ObservationIgnored var completion: ((State) -> Void)?
 
     init(name: String, route: String, source: any FileVolume, sourcePath: String, target: any FileVolume, targetPath: String) {
         self.name = name
@@ -204,24 +205,47 @@ extension AppModel {
     }
 
     /// A local file opens directly; a remote one is downloaded to a temp folder first, then watched for saves.
+    /// No app given: the one remembered for the extension (Settings → SFTP), else the default.
     func openFile(_ name: String, in pane: FilePane, with app: URL?) {
         guard let volume = pane.volume else { return }
         let path = pane.fullPath(name)
+        let app = app ?? OpenWithMemory.app(for: name)
         guard !pane.isLocal else { return launch(URL(filePath: path), with: app) }
-        let local = editDirectory.appending(path: UUID().uuidString).appending(path: name)
-        try? FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                                 attributes: [.posixPermissions: 0o700])
+        let local = tempCopy(of: name)
         let job = TransferJob(name: name, route: "\(pane.title) → Open", source: volume, sourcePath: path,
                               target: LocalVolume(), targetPath: local.path)
         let host = pane.title
-        job.completion = { [weak self] in
-            guard let self else { return }
+        job.completion = { [weak self] state in
+            guard let self, state == .done else { return }
             edits.append(EditedFile(local: local, remotePath: path, hostName: host, volume: volume,
                                     seen: Self.modified(local) ?? .distantPast))
             watchEdits()
             launch(local, with: app)
         }
         enqueue(job)
+    }
+
+    /// A remote row dropped on Finder (a file promise): downloads it, visibly in Transfers, to a temp copy Finder takes.
+    func download(_ path: String, from volume: any FileVolume, title: String) async throws -> URL {
+        let name = (path as NSString).lastPathComponent
+        let local = tempCopy(of: name)
+        let job = TransferJob(name: name, route: "\(title) → Finder", source: volume, sourcePath: path,
+                              target: LocalVolume(), targetPath: local.path)
+        let state = await withCheckedContinuation { c in
+            job.completion = { c.resume(returning: $0) }
+            enqueue(job)
+        }
+        if case let .failed(message) = state { throw ToolError(message: message) }
+        guard state == .done else { throw CancellationError() }
+        return local
+    }
+
+    /// A fresh private folder per copy, so two files with the same name never collide.
+    private func tempCopy(of name: String) -> URL {
+        let url = editDirectory.appending(path: UUID().uuidString).appending(path: name)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        return url
     }
 
     private func launch(_ url: URL, with app: URL?) {
@@ -353,10 +377,10 @@ extension AppModel {
             }
             job.done = job.total
             job.state = .done
-            job.completion?()
         } catch {
             job.state = error is CancellationError || Task.isCancelled ? .cancelled : .failed("\(error)")
         }
+        finish(job)
         let folder = RemotePath.parent(job.targetPath)
         for pane in filePanes where pane.path == folder && Self.same(pane.volume, job.target) { refresh(pane) }
         pumpTransfers()
@@ -368,8 +392,17 @@ extension AppModel {
     }
 
     func cancel(_ job: TransferJob) {
-        if job.state == .queued { job.state = .cancelled }
+        if job.state == .queued {
+            job.state = .cancelled
+            finish(job) // it never runs, so `run` won't tell anyone waiting on it
+        }
         job.task?.cancel()
+    }
+
+    private func finish(_ job: TransferJob) {
+        let completion = job.completion
+        job.completion = nil
+        completion?(job.state)
     }
 
     func clearFinishedTransfers() {
@@ -419,4 +452,31 @@ extension AppModel {
 
 extension FilePane {
     var isLocal: Bool { source == .local }
+}
+
+/// Apps picked with Open With… → "Always open", by lowercased extension. Settings → SFTP lists them.
+enum OpenWithMemory {
+    static let key = "openWithApps"
+
+    static func decode(_ data: Data) -> [String: String] {
+        (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+    }
+
+    static func encode(_ apps: [String: String]) -> Data { (try? JSONEncoder().encode(apps)) ?? Data() }
+
+    static func extensionOf(_ name: String) -> String { (name as NSString).pathExtension.lowercased() }
+
+    /// The remembered app, while it is still installed.
+    static func app(for name: String) -> URL? {
+        let ext = extensionOf(name)
+        guard !ext.isEmpty, let path = decode(UserDefaults.standard.data(forKey: key) ?? Data())[ext],
+              FileManager.default.fileExists(atPath: path) else { return nil }
+        return URL(filePath: path)
+    }
+
+    static func remember(_ app: URL, for name: String) {
+        var apps = decode(UserDefaults.standard.data(forKey: key) ?? Data())
+        apps[extensionOf(name)] = app.path
+        UserDefaults.standard.set(encode(apps), forKey: key)
+    }
 }

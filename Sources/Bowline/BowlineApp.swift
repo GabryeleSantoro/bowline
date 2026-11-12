@@ -60,8 +60,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct BowlineCommands: Commands {
     let model: AppModel
+    @FocusedValue(\.filePane) var focusedPane
 
     var body: some Commands {
+        CommandGroup(after: .toolbar) {
+            // Hidden tabs only fade out, so a table there can keep focus: the SFTP tab must be showing too.
+            let pane = model.selection == .sftp ? focusedPane : nil
+            Button("Refresh") { if let pane { model.refresh(pane) } }
+                .keyboardShortcut("r").disabled(pane == nil)
+            Toggle("Show Hidden Files", isOn: Binding(get: { pane?.showHidden ?? false }, set: { pane?.showHidden = $0 }))
+                .keyboardShortcut(".", modifiers: [.command, .shift]).disabled(pane == nil)
+            Divider()
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Host") { model.hostDraft = .init(host: Host(label: "", address: ""), isNew: true) }
                 .keyboardShortcut("n")

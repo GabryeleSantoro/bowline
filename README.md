@@ -60,9 +60,9 @@ Milestone 4 (Connection extras) is done:
 Milestone 5 (SFTP) is done:
 
 - An SFTP tab with two panes, each showing this Mac or any SSH host, reusing an open terminal's connection when there is one
-- Transfers of files and whole folders by drag and drop (from Finder or between panes) or "Copy to", with progress, cancel, and Replace / Keep Both / Skip on name conflicts
-- Open a remote file in any app and upload it again when you save
-- Rename, permissions, new folder, delete, hidden files, and bookmarked folders per host
+- Transfers of files and whole folders by drag and drop (from Finder, to Finder, or between panes) or "Copy to", with progress, cancel, and Replace / Keep Both / Skip on name conflicts
+- Open a remote file in any app and upload it again when you save. Open With… can remember an app per file extension (Settings → SFTP)
+- Rename, permissions, new folder, delete, hidden files (⇧⌘.), refresh (⌘R), and bookmarked folders per host
 
 ## Quick start
 
