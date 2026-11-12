@@ -9,7 +9,7 @@ SwiftUI on top, the system OpenSSH underneath, SwiftTerm in between. No Electron
 
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple&logoColor=white)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
-![Status: M5 SFTP](https://img.shields.io/badge/status-M5%20SFTP-F2A93B)
+![Status: M6 Port forwarding](https://img.shields.io/badge/status-M6%20Port%20forwarding-F2A93B)
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Roadmap](#roadmap) · [Design docs](#design-docs)
 
@@ -64,6 +64,12 @@ Milestone 5 (SFTP) is done:
 - Open a remote file in any app and upload it again when you save. Open With… can remember an app per file extension (Settings → SFTP)
 - Rename, permissions, new folder, delete, hidden files (⇧⌘.), refresh (⌘R), and bookmarked folders per host
 
+Milestone 6 (Port forwarding) is done:
+
+- Local, Remote and Dynamic (SOCKS) rules under Vault → Port Forwarding, each running its own `ssh -N` through any SSH host (chains and proxies apply)
+- Start and stop by double-click, a live status dot, ssh's reason when a rule fails, and the `ssh -L/-R/-D` command it amounts to
+- A port-in-use check before starting, automatic retry when a connection drops, and rules that start when Bowline opens
+
 ## Quick start
 
 > **Requirements:** macOS 15+ and Xcode 16+ (Swift 6.2+). SwiftPM fetches SwiftTerm; there is nothing else to install.
@@ -85,7 +91,7 @@ To re-render `assets/AppIcon.icns` from `assets/logo.svg`, run `scripts/icon.sh`
 ## Testing
 
 ```sh
-swift test                        # unit + offline integration (ssh -G, ssh-keygen/ssh-add/ssh-agent, key logins against a throwaway local sshd, SFTP against /usr/libexec/sftp-server)
+swift test                        # unit + offline integration (ssh -G, ssh-keygen/ssh-add/ssh-agent, key logins and -L/-R/-D forwards against a throwaway local sshd, SFTP against /usr/libexec/sftp-server)
 scripts/e2e-askpass.sh            # real ssh → Bowline askpass → broker, against a throwaway local sshd
 ```
 
@@ -108,7 +114,7 @@ sequenceDiagram
 | Module | Contents |
 |---|---|
 | `Sources/BowlineCore/Vault` | Models, inheritance resolver, sealed `VaultStore`, Keychain access, key generation and import |
-| `Sources/BowlineCore/SSH` | `ssh_config` renderer, launch specs (argv + env), runtime paths, private agent, known_hosts editor, key export |
+| `Sources/BowlineCore/SSH` | `ssh_config` renderer, launch specs (argv + env), runtime paths, private agent, known_hosts editor, key export, port-forward rules and their `ssh -N` process |
 | `Sources/BowlineCore/Askpass` | Unix socket, prompt classifier, auto-answer policy |
 | `Sources/BowlineCore/Terminal` | `PaneLayout`, the split-pane tree |
 | `Sources/BowlineCore/SFTP` | SFTP v3 client over `ssh -s sftp`, local and remote file volumes, the transfer engine |
@@ -119,7 +125,7 @@ sequenceDiagram
 
 | Path | What |
 |---|---|
-| `~/Library/Application Support/Bowline/vault.sealed` | Vault (ChaChaPoly-sealed JSON), plus a `.bak` of the previous save. Holds hosts, groups, private keys, identities and passwords |
+| `~/Library/Application Support/Bowline/vault.sealed` | Vault (ChaChaPoly-sealed JSON), plus a `.bak` of the previous save. Holds hosts, groups, private keys, identities, passwords and port-forward rules |
 | `~/Library/Application Support/Bowline/keys/` | Public halves only (`<uuid>.pub`, `<uuid>-cert.pub`), which session configs point at |
 | `~/Library/Application Support/Bowline/known_hosts` | Host keys you trusted (Keychain → Known Hosts) |
 | Keychain item `app.bowline` / `vault-key` | Vault encryption key |
@@ -137,8 +143,8 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 | ✅ | **M3 · Terminal power** | Themes, split panes, broadcast input, find, command palette |
 | ✅ | **M4 · Connection extras** | Jump chains, proxies, agent forwarding, Mosh, Telnet, Serial |
 | ✅ | **M5 · SFTP** | Dual-pane SFTP client with transfers and edit-and-upload |
-| ⏭️ | M6 · Port forwarding | Local, remote and dynamic rules with auto-start |
-| | M7 · Snippets | Snippet packages, multi-host runs, variables |
+| ✅ | **M6 · Port forwarding** | Local, remote and dynamic rules with auto-start |
+| ⏭️ | M7 · Snippets | Snippet packages, multi-host runs, variables |
 | | M8 · Workspaces & logs | Workspace templates, session logs with search and replay |
 | | M9 · Autocomplete & AI | Command bar, history, AI command generation (bring your own Claude API key) |
 | | M10 · Import/export | `~/.ssh`, CSV, PuTTY, MobaXterm, SecureCRT |
@@ -157,5 +163,6 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 - [M3 notes](docs/superpowers/plans/2026-11-07-bowline-m3-terminal.md): what Terminal power shipped, what it skipped, and a manual checklist
 - [M4 notes](docs/superpowers/plans/2026-11-07-bowline-m4-connection.md): what Connection extras shipped, what it skipped, and a manual checklist
 - [M5 notes](docs/superpowers/plans/2026-11-10-bowline-m5-sftp.md): what SFTP shipped, what it skipped, and a manual checklist
+- [M6 notes](docs/superpowers/plans/2026-11-12-bowline-m6-forwarding.md): what Port forwarding shipped, where it departs from the spec, and a manual checklist
 
 <sub>Bowline is an independent project and is not affiliated with or endorsed by Termius.</sub>
