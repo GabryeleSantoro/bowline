@@ -39,6 +39,61 @@ func rejectsInvalidForward(rule: PortForward) {
     #expect(v.forwards.isEmpty)
 }
 
+// MARK: Launch, port check, backoff
+
+@Test func forwardLaunchSpecRunsSSHWithoutSessionOrMaster() throws {
+    let askpass = AskpassEnv(executable: "/A/Bowline", socket: "/r/a.sock", token: "t")
+    let rule = PortForward(kind: .local, bindPort: 8080, destinationHost: "localhost", destinationPort: 80)
+    let spec = try Launch.forward(configFile: URL(filePath: "/r/f.conf"), alias: "bowline-a", rule: rule, askpass: askpass,
+                                  base: ["PATH": "/usr/bin"])
+    #expect(spec.executable == "/usr/bin/ssh")
+    #expect(spec.args == ["-F", "/r/f.conf", "-N", "-o", "ExitOnForwardFailure=yes", "-o", "ControlPath=none",
+                          "-o", "LogLevel=VERBOSE", "-L", "8080:localhost:80", "bowline-a"])
+    #expect(spec.environment["SSH_ASKPASS_REQUIRE"] == "force" && spec.environment["TERM"] == nil)
+}
+
+/// A listening TCP socket on 127.0.0.1 and the port the kernel gave it.
+func loopbackListener(reuseAddress: Bool = false) throws -> (fd: Int32, port: Int) {
+    let fd = socket(AF_INET, SOCK_STREAM, 0)
+    var on: Int32 = 1
+    if reuseAddress { setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size)) }
+    var addr = sockaddr_in()
+    addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    addr.sin_family = sa_family_t(AF_INET)
+    addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+    var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+    let ok = withUnsafeMutablePointer(to: &addr) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            bind(fd, $0, len) == 0 && listen(fd, 16) == 0 && getsockname(fd, $0, &len) == 0
+        }
+    }
+    guard ok else { close(fd); throw POSIXError(.EADDRINUSE) }
+    return (fd, Int(UInt16(bigEndian: addr.sin_port)))
+}
+
+/// Our own listeners (and ssh's) set SO_REUSEADDR; a port held either way counts as taken.
+@Test(arguments: [false, true])
+func portCheckSeesATakenPort(reuseAddress: Bool) throws {
+    let (fd, port) = try loopbackListener(reuseAddress: reuseAddress)
+    #expect(!PortCheck.isFree(address: "127.0.0.1", port: port))
+    close(fd)
+    #expect(PortCheck.isFree(address: "127.0.0.1", port: port))
+}
+
+@Test func reconnectBacksOffThenGivesUp() {
+    var retries = 0
+    var delays = [Reconnect.delay(ranFor: 60, retries: &retries)] // dropped after running a while
+    for _ in 0..<8 { delays.append(Reconnect.delay(ranFor: 1, retries: &retries)) } // each retry fails fast
+    #expect(delays == [1, 2, 4, 8, 16, 30, 30, 30, nil])
+}
+
+@Test func reconnectSkipsAFirstFastFailure() {
+    var retries = 0
+    #expect(Reconnect.delay(ranFor: 2, retries: &retries) == nil) // wrong password, port taken: not a drop
+    retries = 5
+    #expect(Reconnect.delay(ranFor: 30, retries: &retries) == 1) // up for a while again: count starts over
+}
+
 @Test func forwardsRoundTripThroughTheVault() throws {
     var v = VaultData()
     v.forwards = [PortForward(label: "web", kind: .remote, hostID: UUID(), bindPort: 9000, destinationHost: "localhost",

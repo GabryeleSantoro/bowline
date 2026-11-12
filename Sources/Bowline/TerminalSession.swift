@@ -109,14 +109,11 @@ final class TerminalSession: Identifiable {
         state = .exited(nil)
     }
 
-    /// ssh exits 255 when the connection fails or drops. A session that ran for a while is retried with backoff
-    /// (1, 2, 4 … 30 s, 8 tries); one that fails straight away (bad address, wrong password) is left alone.
+    /// ssh exits 255 when the connection fails or drops; `Reconnect` decides whether and when to try again.
     private func scheduleReconnect(after code: Int32?) {
         guard code == 255, case let .host(c, _) = kind, c.transport == .ssh, !closed,
-              UserDefaults.standard.object(forKey: "autoReconnect") as? Bool ?? true else { return }
-        if Date.now.timeIntervalSince(launchedAt) > 10 { retries = 0 } else if retries == 0 || retries >= 8 { return }
-        let delay = min(1 << retries, 30)
-        retries += 1
+              UserDefaults.standard.object(forKey: "autoReconnect") as? Bool ?? true,
+              let delay = Reconnect.delay(ranFor: Date.now.timeIntervalSince(launchedAt), retries: &retries) else { return }
         let at = Date.now.addingTimeInterval(TimeInterval(delay))
         reconnectAt = at
         Task { [weak self] in
