@@ -34,12 +34,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let live = AppModel.shared.sessions.filter { $0.state == .running }.count
         let moving = AppModel.shared.transfers.count(where: \.isActive)
-        guard live + moving > 0 else { return .terminateNow }
+        let tunnels = AppModel.shared.activeForwardCount
+        guard live + moving + tunnels > 0 else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "Quit Bowline?"
         alert.informativeText = [
             live == 0 ? nil : live == 1 ? "1 session is still connected and will be closed." : "\(live) sessions are still connected and will be closed.",
             moving == 0 ? nil : moving == 1 ? "1 file transfer will stop unfinished." : "\(moving) file transfers will stop unfinished.",
+            tunnels == 0 ? nil : tunnels == 1 ? "1 port forward will stop." : "\(tunnels) port forwards will stop.",
         ].compactMap { $0 }.joined(separator: " ")
         alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Cancel")

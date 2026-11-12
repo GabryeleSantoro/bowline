@@ -79,6 +79,8 @@ final class AppModel {
     var transfers: [TransferJob] = []
     var edits: [EditedFile] = []
     var conflict: ConflictPrompt?
+    /// Started port-forwarding rules, by rule id.
+    var forwardRuns: [UUID: ForwardRun] = [:]
 
     @ObservationIgnored let paths = RuntimePaths.standard
     @ObservationIgnored private var store: VaultStore?
@@ -123,6 +125,7 @@ final class AppModel {
             return agent
         }
         open(.local, in: filePanes[0])
+        startAutoForwards()
     }
 
     // MARK: Vault
@@ -350,6 +353,7 @@ final class AppModel {
         saveTask?.cancel()
         if let store, loadError == nil { try? store.save(vault) }
         sessions.forEach { $0.terminate() }
+        stopAllForwards()
         shutdownFiles()
         askpass?.stop()
         agent?.stop()
@@ -386,7 +390,7 @@ final class AppModel {
             auth[request.token] = entry
             return AskpassResponse(answer: answer)
         }
-        // The owner is a terminal session or an SFTP pane that is signing in.
+        // The owner is a terminal session, an SFTP pane or a port forward that is signing in.
         let ownerTitle: String, connection: ResolvedConnection?
         var hostID: UUID?
         if let session = sessions.first(where: { $0.id == entry.sessionID }) {
@@ -402,6 +406,11 @@ final class AppModel {
             ownerTitle = "SFTP · \(pane.title)"
             hostID = pane.hostID
             connection = pane.connection
+        } else if let (id, run) = forwardRuns.first(where: { $0.value.owner == entry.sessionID }) {
+            let rule = vault.forwards.first { $0.id == id }
+            ownerTitle = "Forward · \(rule?.displayName ?? "")"
+            hostID = rule?.hostID
+            connection = run.connection
         } else {
             return AskpassResponse(answer: nil)
         }
