@@ -58,6 +58,16 @@ public enum Launch {
                    environment: base.merging(askpass.variables) { $1 }, execName: nil)
     }
 
+    /// One forwarding rule as its own `ssh -N` connection. `ControlPath=none` keeps it off the terminals' master, so
+    /// stopping it never touches a session. VERBOSE prints "Authenticated to …", which tells the app the tunnel is up.
+    public static func forward(configFile: URL, alias: String, rule: PortForward, askpass: AskpassEnv,
+                               base: [String: String]) throws -> LaunchSpec {
+        try LaunchSpec(executable: "/usr/bin/ssh",
+                   args: ["-F", configFile.path, "-N", "-o", "ExitOnForwardFailure=yes", "-o", "ControlPath=none",
+                          "-o", "LogLevel=VERBOSE"] + rule.argument() + [alias],
+                   environment: base.merging(askpass.variables) { $1 }, execName: nil)
+    }
+
     /// Homebrew's mosh, if installed. Never bundled (GPL).
     public static var moshPath: String? {
         ["/opt/homebrew/bin/mosh", "/usr/local/bin/mosh"].first(where: FileManager.default.isExecutableFile)

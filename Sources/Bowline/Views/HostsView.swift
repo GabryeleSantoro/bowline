@@ -8,6 +8,7 @@ enum SidebarItem: Hashable {
     case keys
     case identities
     case knownHosts
+    case forwards
 
     var groupID: UUID? { if case let .group(id) = self { id } else { nil } }
 }
@@ -36,6 +37,7 @@ struct HostsView: View {
                 case .keys: KeysView()
                 case .identities: IdentitiesView()
                 case .knownHosts: KnownHostsView()
+                case .forwards: ForwardsView()
                 default:
                     header
                     Divider()
@@ -44,7 +46,7 @@ struct HostsView: View {
             }
         }
         .onChange(of: model.searchFocusRequest) {
-            if [.keys, .identities, .knownHosts].contains(sidebar) { sidebar = .all }
+            if [.keys, .identities, .knownHosts, .forwards].contains(sidebar) { sidebar = .all }
             DispatchQueue.main.async { searchFocused = true } // the field exists only once the hosts screen is back
         }
         .confirmationDialog(pendingDelete.count == 1 ? "Delete this host?" : "Delete \(pendingDelete.count) hosts?",
@@ -67,6 +69,10 @@ struct HostsView: View {
                 .badge(model.vault.hosts.count)
                 .tag(SidebarItem.all)
                 .dropDestination(for: String.self) { items, _ in drop(items, into: nil) }
+            Label("Port Forwarding", systemImage: "arrow.left.arrow.right")
+                .badge(model.activeForwardCount)
+                .help("Rules running now")
+                .tag(SidebarItem.forwards)
             Section("Groups") {
                 if model.vault.groups.isEmpty {
                     Button { newGroup() } label: { Label("New Group", systemImage: "plus") }
