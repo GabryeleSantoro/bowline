@@ -33,11 +33,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Quitting kills every ssh child, so confirm while sessions are live (like Terminal.app).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let live = AppModel.shared.sessions.filter { $0.state == .running }.count
-        guard live > 0 else { return .terminateNow }
+        let moving = AppModel.shared.transfers.count(where: \.isActive)
+        guard live + moving > 0 else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "Quit Bowline?"
-        alert.informativeText = live == 1 ? "1 session is still connected and will be closed."
-                                          : "\(live) sessions are still connected and will be closed."
+        alert.informativeText = [
+            live == 0 ? nil : live == 1 ? "1 session is still connected and will be closed." : "\(live) sessions are still connected and will be closed.",
+            moving == 0 ? nil : moving == 1 ? "1 file transfer will stop unfinished." : "\(moving) file transfers will stop unfinished.",
+        ].compactMap { $0 }.joined(separator: " ")
         alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
@@ -57,8 +60,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct BowlineCommands: Commands {
     let model: AppModel
+    @FocusedValue(\.filePane) var focusedPane
 
     var body: some Commands {
+        CommandGroup(after: .toolbar) {
+            // Hidden tabs only fade out, so a table there can keep focus: the SFTP tab must be showing too.
+            let pane = model.selection == .sftp ? focusedPane : nil
+            Button("Refresh") { if let pane { model.refresh(pane) } }
+                .keyboardShortcut("r").disabled(pane == nil)
+            Toggle("Show Hidden Files", isOn: Binding(get: { pane?.showHidden ?? false }, set: { pane?.showHidden = $0 }))
+                .keyboardShortcut(".", modifiers: [.command, .shift]).disabled(pane == nil)
+            Divider()
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Host") { model.hostDraft = .init(host: Host(label: "", address: ""), isNew: true) }
                 .keyboardShortcut("n")

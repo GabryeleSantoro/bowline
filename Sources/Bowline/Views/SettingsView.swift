@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage("cursorBlink") private var cursorBlink = true
     @AppStorage("optionAsMeta") private var optionAsMeta = false
     @AppStorage("autoReconnect") private var autoReconnect = true
+    @AppStorage(OpenWithMemory.key) private var openWithApps = Data()
 
     var body: some View {
         Form {
@@ -43,6 +44,27 @@ struct SettingsView: View {
                 Text("Theme")
             } footer: {
                 Text("Hosts and groups can pick their own theme in their editor.").foregroundStyle(.secondary)
+            }
+            Section {
+                let apps = OpenWithMemory.decode(openWithApps)
+                if apps.isEmpty { Text("Every file opens in its default app.").foregroundStyle(.secondary) }
+                ForEach(apps.keys.sorted(), id: \.self) { ext in
+                    LabeledContent(".\(ext)") {
+                        HStack {
+                            Text(FileManager.default.displayName(atPath: apps[ext] ?? ""))
+                            Button("Remove") {
+                                var left = apps
+                                left[ext] = nil
+                                openWithApps = OpenWithMemory.encode(left)
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("SFTP")
+            } footer: {
+                Text("To add one, right-click a file in the SFTP tab, choose Open With…, and tick “Always open”.")
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

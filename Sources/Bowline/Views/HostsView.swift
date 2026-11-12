@@ -261,6 +261,9 @@ struct HostsView: View {
                 if model.vault.resolve(host).transport == .ssh {
                     Button("Connect with Debug Log") { model.connect(host, verbose: true) }
                 }
+                if model.vault.resolve(host).transport != .telnet {
+                    Button("Browse Files (SFTP)") { model.browse(host) }
+                }
                 Button("Edit…") { model.hostDraft = .init(host: host, isNew: false) }
                 Button("Duplicate") { model.duplicate(host) }
                 Button("Copy SSH Command") {

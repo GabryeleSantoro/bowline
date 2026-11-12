@@ -28,6 +28,7 @@ private final class TestServer {
             KbdInteractiveAuthentication no
             UsePAM no
             StrictModes no
+            Subsystem sftp /usr/libexec/sftp-server
 
             """.write(toFile: file("sshd_config"), atomically: true, encoding: .utf8)
         let hostKey = try String(contentsOfFile: file("host_key.pub"), encoding: .utf8)
@@ -132,6 +133,26 @@ private func generatedKey() async throws -> SSHKey {
     #expect(r.stdout == "OK\n", "ssh failed: \(r.stderr)")
     let log = try String(contentsOfFile: server.file("sshd.log"), encoding: .utf8)
     #expect(log.components(separatedBy: "Accepted publickey").count - 1 == 3, "sshd log:\n\(log)")
+}
+
+/// M5: the SFTP subsystem over ssh rides the session's ControlMaster, so the server sees one sign-in.
+@Test func sftpOverSSHReusesTheSession() async throws {
+    let server = try await TestServer()
+    defer { server.stop() }
+    let key = try await generatedKey()
+    try server.authorize(key.publicKey)
+    let agent = try await SSHAgent.start(socket: server.paths.agentSocket.path)
+    defer { agent.stop() }
+    try await agent.add(privateKey: key.privateKey, environment: askpass("pw"))
+    #expect(try await server.login(key).stdout == "OK\n")
+    let spec = Launch.sftp(configFile: server.paths.sessionsDir.appending(path: "t.conf"), alias: "bowline-t",
+                           askpass: AskpassEnv(executable: "/usr/bin/false", socket: "/nonexistent", token: "t"),
+                           base: ["PATH": "/usr/bin:/bin", "HOME": server.dir.path])
+    let sftp = try await SFTPClient.start(spec.executable, spec.args, environment: spec.environment)
+    defer { sftp.close() }
+    #expect(try await sftp.stat(try await sftp.home()).isDirectory)
+    let log = try String(contentsOfFile: server.file("sshd.log"), encoding: .utf8)
+    #expect(log.components(separatedBy: "Accepted publickey").count - 1 == 1, "sshd log:\n\(log)")
 }
 
 @Test func writesPublicFilesAndDropsStaleCertificate() throws {

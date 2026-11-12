@@ -51,6 +51,13 @@ public enum Launch {
                           environment: env, execName: nil)
     }
 
+    /// The SFTP subsystem over pipes (no PTY), the way `sftp` itself starts ssh. Reuses an open session's ControlMaster.
+    public static func sftp(configFile: URL, alias: String, askpass: AskpassEnv, base: [String: String]) -> LaunchSpec {
+        LaunchSpec(executable: "/usr/bin/ssh",
+                   args: ["-F", configFile.path, "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "-s", alias, "sftp"],
+                   environment: base.merging(askpass.variables) { $1 }, execName: nil)
+    }
+
     /// Homebrew's mosh, if installed. Never bundled (GPL).
     public static var moshPath: String? {
         ["/opt/homebrew/bin/mosh", "/usr/local/bin/mosh"].first(where: FileManager.default.isExecutableFile)
