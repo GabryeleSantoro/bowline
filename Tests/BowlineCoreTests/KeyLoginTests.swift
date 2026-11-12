@@ -4,7 +4,7 @@ import Testing
 
 /// A throwaway unprivileged sshd on 127.0.0.1 that accepts keys listed in `authorized_keys`
 /// and certificates signed by its own CA. Nothing outside its temp dir is touched.
-private final class TestServer {
+final class TestServer {
     let dir = URL(filePath: "/tmp/bwk-\(UUID().uuidString.prefix(8).lowercased())") // short: sockets live under it
     let port = Int.random(in: 20000...40000)
     let paths: RuntimePaths
@@ -28,6 +28,7 @@ private final class TestServer {
             KbdInteractiveAuthentication no
             UsePAM no
             StrictModes no
+            GatewayPorts clientspecified
             Subsystem sftp /usr/libexec/sftp-server
 
             """.write(toFile: file("sshd_config"), atomically: true, encoding: .utf8)
@@ -66,13 +67,19 @@ private final class TestServer {
 
     /// Runs `echo OK` the way a Bowline session would; askpass always fails, so any prompt fails the login.
     func login(_ key: SSHKey, jumps: [JumpHop] = []) async throws -> ToolResult {
+        let conf = try writeConfig(key, jumps: jumps)
+        return try await Tool.run("/usr/bin/ssh", ["-F", conf.path, "bowline-t", "echo", "OK"], environment: [
+            "SSH_ASKPASS": "/usr/bin/false", "SSH_ASKPASS_REQUIRE": "force", "PATH": "/usr/bin:/bin", "HOME": dir.path,
+        ])
+    }
+
+    /// `t.conf` with the host `bowline-t`: this server, signing in with `key` through the agent at `paths.agentSocket`.
+    func writeConfig(_ key: SSHKey, jumps: [JumpHop] = []) throws -> URL {
         try KeyTool.writePublicFiles(for: key, paths: paths)
         let conf = paths.sessionsDir.appending(path: "t.conf")
         let c = ResolvedConnection(address: "127.0.0.1", port: port, username: NSUserName(), password: nil, key: key, jumps: jumps)
         try SSHConfig.render(c, alias: "bowline-t", paths: paths).write(to: conf, atomically: true, encoding: .utf8)
-        return try await Tool.run("/usr/bin/ssh", ["-F", conf.path, "bowline-t", "echo", "OK"], environment: [
-            "SSH_ASKPASS": "/usr/bin/false", "SSH_ASKPASS_REQUIRE": "force", "PATH": "/usr/bin:/bin", "HOME": dir.path,
-        ])
+        return conf
     }
 
     func stop() {
@@ -89,7 +96,7 @@ private final class TestServer {
     }
 }
 
-private func generatedKey() async throws -> SSHKey {
+func generatedKey() async throws -> SSHKey {
     let k = try await KeyTool.generate(.ed25519, comment: "t", environment: askpass("pw"))
     return SSHKey(label: "t", privateKey: k.privateKey, publicKey: k.publicKey, passphrase: "pw")
 }
