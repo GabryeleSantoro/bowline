@@ -137,7 +137,7 @@ private struct CredentialFields: View {
     }
 }
 
-private struct SheetTitle: View {
+struct SheetTitle: View {
     let title: String
     let subtitle: String?
 
