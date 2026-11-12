@@ -23,7 +23,11 @@ final class ForwardRun {
     @ObservationIgnored var token: String?
     @ObservationIgnored var configFile: URL?
     @ObservationIgnored var retries = 0
-    @ObservationIgnored var launchedAt = Date.distantPast
+    /// When ssh signed in; `nil` while it hasn't. Only a forward that was up can drop, so time at a password
+    /// dialog never counts as uptime.
+    @ObservationIgnored var upSince: Date?
+    /// The user cancelled a prompt of this attempt: the failure is theirs, never retried.
+    @ObservationIgnored var promptCancelled = false
 }
 
 extension PortForward {
@@ -110,6 +114,8 @@ extension AppModel {
     private func launch(_ rule: PortForward, _ run: ForwardRun) {
         run.owner = UUID()
         run.state = .connecting
+        run.upSince = nil
+        run.promptCancelled = false
         guard let host = vault.hosts.first(where: { $0.id == rule.hostID }) else {
             return run.state = .failed("The host was deleted. Edit the rule to pick another.")
         }
@@ -130,9 +136,12 @@ extension AppModel {
                 run.token = token
                 let spec = try Launch.forward(configFile: conf, alias: alias, rule: rule, askpass: askpassEnv(token: token),
                                               base: Launch.baseEnvironment(ProcessInfo.processInfo.environment))
-                run.launchedAt = .now
                 run.process = try ForwardProcess.start(spec, onAuthenticated: {
-                    Task { @MainActor in if run.owner == owner, run.state == .connecting { run.state = .running } }
+                    Task { @MainActor in
+                        guard run.owner == owner, run.state == .connecting else { return }
+                        run.state = .running
+                        run.upSince = .now
+                    }
                 }, onExit: { code, reason in
                     Task { @MainActor in self.forwardEnded(id, run, owner: owner, code: code, reason: reason) }
                 })
@@ -148,8 +157,8 @@ extension AppModel {
         guard forwardRuns[id] === run, run.owner == owner else { return } // stopped or restarted
         cleanUp(run)
         for p in prompts where p.sessionID == owner { answer(p, with: nil) }
-        if code == 255, UserDefaults.standard.object(forKey: "autoReconnect") as? Bool ?? true,
-           let delay = Reconnect.delay(ranFor: Date.now.timeIntervalSince(run.launchedAt), retries: &run.retries) {
+        if code == 255, !run.promptCancelled, UserDefaults.standard.object(forKey: "autoReconnect") as? Bool ?? true,
+           let delay = Reconnect.delay(ranFor: run.upSince.map { Date.now.timeIntervalSince($0) } ?? 0, retries: &run.retries) {
             let at = Date.now.addingTimeInterval(TimeInterval(delay))
             run.state = .retrying(at: at)
             Task { [weak self] in

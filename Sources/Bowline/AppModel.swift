@@ -424,6 +424,10 @@ final class AppModel {
             prompts.append(PendingPrompt(sessionID: entry.sessionID, sessionTitle: ownerTitle, hostID: hostID,
                                          kind: kind, message: message) { continuation.resume(returning: $0) })
         }
+        if answer == nil || (kind == .hostKeyConfirm && answer == "no"),
+           let run = forwardRuns.values.first(where: { $0.owner == entry.sessionID }) {
+            run.promptCancelled = true
+        }
         return AskpassResponse(answer: answer)
     }
 

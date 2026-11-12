@@ -13,7 +13,7 @@
 | One `ssh -F <conf> -N -o ExitOnForwardFailure=yes -o ControlPath=none -o LogLevel=VERBOSE <flag> <alias>` per started rule. It uses the same rendered config as terminals, so jump chains, proxies and the private agent apply | `Launch.forward` · `writeSessionConfig` |
 | Live status from ssh's stderr: `Authenticated to …` means up; the last meaningful line is the failure reason | `ForwardProcess` · `ForwardRun.State` |
 | Port-in-use precheck for Local and Dynamic rules: a bind with SO_REUSEADDR, the way ssh binds. A taken port fails at once and no ssh is spawned | `PortCheck.isFree` |
-| Drops (exit 255 after running more than 10 s) retry with the terminals' backoff (1, 2, 4 … 30 s, 8 tries), behind Settings → "Reconnect automatically". Fast failures (wrong password, port taken) stay failed | `Reconnect.delay` (now shared with `TerminalSession`) · `forwardEnded` |
+| Drops (exit 255 after being up more than 10 s, counted from sign-in, not launch) retry with the terminals' backoff (1, 2, 4 … 30 s, 8 tries), behind Settings → "Reconnect automatically". Failures before sign-in (wrong password, port taken) stay failed, and so does any attempt whose prompt you cancelled | `Reconnect.delay` (now shared with `TerminalSession`) · `forwardEnded` |
 | Password, 2FA and passphrase prompts go to the broker, owned by the rule. The dialog title is "Forward · <rule>" | `handleAskpass` (forward owners) |
 | Auto-start on launch. All rules stop on quit, and the quit alert counts them | `startAutoForwards` · `stopAllForwards` · `applicationShouldTerminate` |
 | Vault sidebar → **Port Forwarding**, with a badge counting the rules that are on | `HostsView` · `ForwardsView` |
@@ -53,7 +53,7 @@
 2. Dynamic rule on port 1080 → `curl --socks5-hostname localhost:1080 https://example.com` works.
 3. Remote rule 9000 → `localhost:3000` (run `python3 -m http.server 3000` on the Mac) → on the server, `curl localhost:9000` reaches the Mac.
 4. With something already on port 8080 (`python3 -m http.server 8080`), start the Local rule → red "Port 8080 is already in use on this Mac." and no ssh in Activity Monitor.
-5. A password host with no saved password → the dialog title reads "Forward · <rule>". Cancel → red with ssh's reason.
+5. A password host with no saved password → the dialog title reads "Forward · <rule>". Wait 15 s, then Cancel → red with ssh's reason, and no second dialog.
 6. While a rule is green, kill its server-side process (`pkill -f "sshd.*<user>@notty"` or restart sshd) → "Connection lost. Retrying in …", then green again. With Settings → Reconnect off, it turns red instead.
 7. Tick "Start when Bowline opens", then quit and relaunch → the rule goes green by itself (the bolt icon marks it).
 8. Quit with a rule on → the alert says "1 port forward will stop."
