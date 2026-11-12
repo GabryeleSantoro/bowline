@@ -116,20 +116,55 @@ public struct HostGroup: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// A port-forwarding rule: `ssh -L`, `-R` or `-D` through one vault host.
+public struct PortForward: Codable, Hashable, Identifiable, Sendable {
+    public enum Kind: String, Codable, CaseIterable, Sendable {
+        case local, remote, dynamic
+    }
+
+    public var id: UUID
+    public var label: String
+    public var kind: Kind
+    /// The SSH host the tunnel goes through.
+    public var hostID: UUID?
+    /// `nil` = loopback (ssh's default). For `.remote` this is the address on the server.
+    public var bindAddress: String?
+    public var bindPort: Int
+    /// Where connections go: seen from the server for `.local`, from this Mac for `.remote`. Unused for `.dynamic`.
+    public var destinationHost: String
+    public var destinationPort: Int
+    public var autoStart: Bool
+
+    public init(id: UUID = UUID(), label: String = "", kind: Kind = .local, hostID: UUID? = nil, bindAddress: String? = nil,
+                bindPort: Int, destinationHost: String = "", destinationPort: Int = 0, autoStart: Bool = false) {
+        self.id = id
+        self.label = label
+        self.kind = kind
+        self.hostID = hostID
+        self.bindAddress = bindAddress
+        self.bindPort = bindPort
+        self.destinationHost = destinationHost
+        self.destinationPort = destinationPort
+        self.autoStart = autoStart
+    }
+}
+
 public struct VaultData: Codable, Equatable, Sendable {
     public var version: Int
     public var hosts: [Host]
     public var groups: [HostGroup]
     public var keys: [SSHKey]
     public var identities: [Identity]
+    public var forwards: [PortForward]
 
     public init(version: Int = 1, hosts: [Host] = [], groups: [HostGroup] = [],
-                keys: [SSHKey] = [], identities: [Identity] = []) {
+                keys: [SSHKey] = [], identities: [Identity] = [], forwards: [PortForward] = []) {
         self.version = version
         self.hosts = hosts
         self.groups = groups
         self.keys = keys
         self.identities = identities
+        self.forwards = forwards
     }
 
     /// Arrays added after M1 default to empty so older vault files keep opening.
@@ -140,6 +175,7 @@ public struct VaultData: Codable, Equatable, Sendable {
         groups = try c.decode([HostGroup].self, forKey: .groups)
         keys = try c.decodeIfPresent([SSHKey].self, forKey: .keys) ?? []
         identities = try c.decodeIfPresent([Identity].self, forKey: .identities) ?? []
+        forwards = try c.decodeIfPresent([PortForward].self, forKey: .forwards) ?? []
     }
 }
 
