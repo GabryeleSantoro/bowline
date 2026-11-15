@@ -50,3 +50,19 @@ func rejectsHTTPElsewhere(base: String) {
     #expect(s.sameProvider(as: mode))
     #expect(!s.sameProvider(as: key) && !s.sameProvider(as: model) && !s.sameProvider(as: url))
 }
+
+@Test func keyIsDroppedWhenItWouldReachAnotherProvider() {
+    let old = AISettings(preset: .openRouter, model: "m", apiKey: "k")
+    var preset = old, host = old, path = old, typed = old, mode = old
+    preset.preset = .custom
+    host.baseURL = "https://API.example.com/v1"
+    path.baseURL = "https://OpenRouter.ai/other/v1"
+    typed.baseURL = "https://api.example.com/v1"
+    typed.apiKey = "k2"
+    mode.defaultMode = .full
+    #expect(preset.droppingKey(movedFrom: old).apiKey == nil)
+    #expect(host.droppingKey(movedFrom: old).apiKey == nil)
+    #expect(path.droppingKey(movedFrom: old).apiKey == "k")
+    #expect(typed.droppingKey(movedFrom: old).apiKey == "k2")
+    #expect(mode.droppingKey(movedFrom: old) == mode)
+}

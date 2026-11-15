@@ -45,7 +45,7 @@ struct AIView: View {
             if let error = model.loadError {
                 ContentUnavailableView("AI Unavailable", systemImage: "lock.trianglebadge.exclamationmark",
                                        description: Text(error))
-            } else if !configured {
+            } else if !configured && !model.ai.busy {  // emptied mid-send: keep Stop and the card reachable
                 ContentUnavailableView {
                     Label("Configure a provider in Settings", systemImage: "sparkles")
                 } description: {
@@ -105,6 +105,8 @@ struct AIView: View {
                 .fixedSize()
                 // Full access needs a target to confirm; picked without one, the control would show it while still Ask.
                 .disabled(model.aiTarget == nil)
+                // Rebuilt when the confirmation opens or closes: a Full that wasn't confirmed must not stay highlighted.
+                .id(model.ai.pendingFullConfirm == nil)
                 .help("Ask: every command waits for you. Safe: read-only commands run on their own. Full access: nothing asks.")
                 Button { model.aiNewChat() } label: { Label("New Chat", systemImage: "square.and.pencil") }
                     .fixedSize()
@@ -149,6 +151,8 @@ struct AIView: View {
                 .padding(16)
             }
             .overlay { if model.ai.items.isEmpty { emptyState } }
+            // Model-written Markdown links: only web pages open.
+            .environment(\.openURL, OpenURLAction { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? .systemAction : .discarded })
             // A new entry, or the last one growing (streamed text).
             .onChange(of: model.ai.items.last?.id) { scrollToBottom(proxy) }
             .onChange(of: model.ai.items.last?.kind) { scrollToBottom(proxy) }
@@ -394,17 +398,25 @@ private struct ApprovalCard: View {
             Label("Run this command in \(target)?", systemImage: "terminal")
                 .font(.headline)
             if editing {
-                TextField("Command", text: $edited)
+                TextField("Command", text: $edited, axis: .vertical)
+                    .lineLimit(1...6)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(.body, design: .monospaced))
                     .focused(focus, equals: .edit)
+                    .onKeyPress(.return) { .handled }  // neither runs nor adds a newline (the policy rejects those)
             } else {
-                Text(approval.command)
-                    .font(.system(.body, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
-                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                // All of it, however long: what runs must be what was read. Scrolls past 200 pt so the buttons stay put.
+                ScrollView {
+                    Text(approval.command)
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
+                .frame(maxHeight: 200)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
             }
             HStack {
                 Spacer()

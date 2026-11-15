@@ -42,6 +42,19 @@ public struct AISettings: Codable, Equatable, Sendable {
         return other == self
     }
 
+    /// `self`, about to replace `old`: a key carried over unchanged to another preset or host is dropped, so it never
+    /// reaches a server it wasn't entered for. A key typed in the same change is kept.
+    public func droppingKey(movedFrom old: AISettings) -> AISettings {
+        var s = self
+        if apiKey == old.apiKey, preset != old.preset || Self.host(baseURL) != Self.host(old.baseURL) { s.apiKey = nil }
+        return s
+    }
+
+    /// Lowercased; nil while the URL doesn't parse (e.g. half typed).
+    public static func host(_ baseURL: String) -> String? {
+        URL(string: baseURL.trimmingCharacters(in: .whitespaces))?.host(percentEncoded: false)?.lowercased()
+    }
+
     /// `<baseURL>/chat/completions`. Plain `http` is only accepted for loopback, so a key never crosses the network in clear.
     public func endpoint() throws -> URL {
         guard !model.trimmingCharacters(in: .whitespaces).isEmpty else { throw ConfigError.invalid(field: "model") }

@@ -95,6 +95,9 @@ struct SettingsView: View {
             TextField("Model", text: ai.model, prompt: Text("As the provider names it"))
             SecureField("API key", text: Binding(get: { settings.apiKey ?? "" }, set: { ai.wrappedValue.apiKey = $0.isEmpty ? nil : $0 }),
                         prompt: Text(settings.preset == .openRouter ? "Required" : settings.preset == .custom ? "Optional" : "Optional for local models"))
+            if settings.apiKey != nil, let host = AISettings.host(settings.baseURL) {
+                Text("Key is sent to \(host). Changing the provider or host clears it.").font(.caption).foregroundStyle(.secondary)
+            }
             Picker("Default mode", selection: ai.defaultMode) {
                 ForEach(AIMode.allCases, id: \.self) { Text($0.title).tag($0) }
             }

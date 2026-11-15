@@ -128,7 +128,7 @@ extension AppModel {
     var aiTargetLocked: Bool { ai.loop != nil }
 
     func aiSaveSettings(_ s: AISettings) {
-        vault.ai = s
+        vault.ai = vault.ai.map { s.droppingKey(movedFrom: $0) } ?? s
     }
 
     func aiSelectTarget(_ id: UUID?) {
