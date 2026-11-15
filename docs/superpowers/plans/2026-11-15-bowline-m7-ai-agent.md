@@ -195,3 +195,42 @@
 - [ ] **Step 2: Run** `swift test` → all pass.
 - [ ] **Step 3: Commit** `docs: M7 AI agent notes and README`
 - [ ] **Step 4:** On merge into main (after the user's go-ahead), tag `v0.7.0`, push tags, delete the merged branch and worktree (see memory `tag-milestone-on-merge`).
+
+## Notes
+
+### What shipped
+
+- AI tab (⇧⌘I) beside Vault and SFTP, with settings and a shortcut.
+- One OpenAI-compatible client with presets OpenRouter, Ollama, LM Studio and Custom. Plain http is allowed only for localhost, 127.0.0.1 and ::1.
+- The API key is stored only in the sealed vault. It is cleared automatically when the preset or the base URL host changes.
+- Modes: **Ask** (default, every command needs approval); **Safe** (a read-only allowlist runs automatically, everything else asks; tabs, control characters and newlines are rejected); **Full access** (no approval).
+- Full access confirmation names the target, "Full access on <title> (tab n[, pane m])", and asks again when the target changes. There is no hard-deny list, by design.
+- The target session is locked per chat.
+- Commands are typed into the real terminal pane inside an `eval '...'` wrapper with a random nonce marker. Output is read back from the terminal, only text after the real start marker.
+- Stop sends Ctrl-C only while an AI command is in flight. Nothing is ever typed into the alt screen.
+- A command that times out keeps the terminal "busy" until its marker appears or the user presses Release. On zsh a Ctrl-C'd command never prints the marker, so one Release click is needed.
+
+### Deviations from the plan
+
+- A timeout pauses the loop (spec §10).
+- `ChatItem` is a struct with `id` and `kind`.
+- `ShellPolicy` is stricter than planned: tabs and control characters are rejected, and `find`, `date` and `uname` have their own allowlists.
+- The wrapper uses `eval`, so `#`, a trailing `&` or `;`, and quotes cannot hang the shell.
+- The Settings scene gets the app model environment.
+
+### Known limitations
+
+- If the user's own non-full-screen program (a REPL, a `read` prompt) is in the foreground, AI typing goes to that program's stdin and cannot be detected. Local panes could use a foreground-process check; not done.
+- In SSH, mosh, telnet and serial panes the shell cannot be inspected, so an `ssh` into a nested shell is invisible.
+- fish is not supported for commands ending in a backslash.
+- `tmux` and other full-screen programs are not supported.
+- Safe mode lets the model read any file; the output goes to the provider.
+- bash prints job-control noise for `cmd &`.
+- The system prompt avoids mentioning macOS-only behaviour.
+- Chat history is in memory only.
+
+### Manual verification (GUI)
+
+The manual checklist was not executed by the implementers.
+
+**Merge-blocking:** pressing Return in the Full-access alert must Cancel, not confirm. Verify this before merging.
