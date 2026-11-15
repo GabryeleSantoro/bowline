@@ -26,6 +26,9 @@ final class TerminalSession: Identifiable {
     var state: State = .running
     /// When an automatic reconnect is due; `nil` when none is scheduled.
     var reconnectAt: Date?
+    /// The AI command typed last, until it is known to be over. Here rather than on the chat's executor, so a new chat
+    /// on this terminal won't type into a command an old one left running either.
+    var aiRun: TerminalExecutor.Run?
 
     @ObservationIgnored let view: TermView
     @ObservationIgnored private weak var model: AppModel?

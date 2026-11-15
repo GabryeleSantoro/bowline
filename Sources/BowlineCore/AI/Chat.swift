@@ -78,6 +78,28 @@ public enum ChatRequest {
     }
 }
 
+/// Cuts an SSE byte stream into lines at LF only, dropping a CR before it. Foundation's `lines` also cuts at U+2028,
+/// U+2029 and U+0085, which some servers (Node, llama.cpp) leave unescaped inside JSON strings.
+public struct SSELineSplitter {
+    private var line: [UInt8] = []
+
+    public init() {}
+
+    /// The line `byte` completes, if it is an LF.
+    public mutating func feed(_ byte: UInt8) -> String? {
+        guard byte == 0x0A else {
+            line.append(byte)
+            return nil
+        }
+        defer { line.removeAll(keepingCapacity: true) }
+        if line.last == 0x0D { line.removeLast() }
+        return String(decoding: line, as: UTF8.self)
+    }
+
+    /// The last line, if the stream ended without an LF.
+    public mutating func finish() -> String? { line.isEmpty ? nil : feed(0x0A) }
+}
+
 public struct SSEDecoder {
     private var pending: [Int: ToolCall] = [:]
     /// True once a non-empty finish_reason or [DONE] was seen; a stream ending with false is truncated.

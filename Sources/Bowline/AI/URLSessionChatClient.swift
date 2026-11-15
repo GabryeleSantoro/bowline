@@ -16,10 +16,12 @@ struct URLSessionChatClient: ChatClient {
                     let (bytes, response) = try await URLSession.shared.bytes(for: request(messages), delegate: NoRedirects())
                     let code = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200..<300).contains(code) else { throw await Self.failure(code, bytes) }
-                    var decoder = SSEDecoder()
-                    for try await line in bytes.lines {
-                        for event in try decoder.feed(line: line) { continuation.yield(event) }
+                    var decoder = SSEDecoder(), splitter = SSELineSplitter()
+                    func deliver(_ line: String?) throws {
+                        for event in try line.map({ try decoder.feed(line: $0) }) ?? [] { continuation.yield(event) }
                     }
+                    for try await byte in bytes { try deliver(splitter.feed(byte)) }
+                    try deliver(splitter.finish())
                     guard decoder.finished else { throw ChatError.truncatedStream }
                     continuation.finish()
                 } catch {

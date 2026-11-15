@@ -168,6 +168,16 @@ private func chunk(_ delta: String, finish: String = "null") -> String {
     #expect(d.finished)
 }
 
+@Test func lineSplitterCutsOnlyAtLF() throws {
+    let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"a\u{2028}b\u{2029}c\u{85}d\"}}]}\r\n\ndata: [DONE]"
+    var splitter = SSELineSplitter()
+    var lines = Data(sse.utf8).compactMap { splitter.feed($0) }
+    if let last = splitter.finish() { lines.append(last) }
+    #expect(lines.count == 3 && lines[1].isEmpty && lines[2] == "data: [DONE]")
+    #expect(try feedAll(lines) == [.text("a\u{2028}b\u{2029}c\u{85}d")])
+    #expect(splitter.finish() == nil)
+}
+
 @Test func nonStringCommandIsNil() {
     #expect(ToolCall(id: "1", name: "run_command", arguments: #"{"command":5}"#).command == nil)
 }

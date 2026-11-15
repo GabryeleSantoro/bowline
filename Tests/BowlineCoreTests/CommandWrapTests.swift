@@ -89,6 +89,15 @@ private func echo(_ cmd: String = "echo hello") -> String { CommandWrap.wrapped(
     #expect(r?.output.hasSuffix("é🙂") == true)
 }
 
+@Test func exitCodeNeedsNoStartMarker() {
+    // Text left at the prompt glued onto the typed line: the start marker never printed on its own line.
+    let buf = "SECRET old screen\n$ ls -la" + echo() + "ls: __BWL_S_\(n)__\\n: No such file\nhello\n__BWL_E_\(n)_0__\n$ "
+    #expect(CommandWrap.extract(from: buf, nonce: n) == nil)
+    #expect(CommandWrap.exitCode(in: buf, nonce: n) == 0)
+    #expect(CommandWrap.exitCode(in: "$ " + echo(), nonce: n) == nil)  // the typed line's `%d` never matches
+    #expect(CommandWrap.exitCode(in: "__BWL_E_otherNONCE12_3__", nonce: n) == nil)
+}
+
 @Test func keepsTrailingSpacesInOutputLinesWithCRLF() {
     let buf = (echo() + "__BWL_S_\(n)__\nkeep  \nx\n__BWL_E_\(n)_0__\n").replacingOccurrences(of: "\n", with: "\r\n")
     #expect(CommandWrap.extract(from: buf, nonce: n)?.output == "keep  \nx")

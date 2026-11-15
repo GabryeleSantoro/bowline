@@ -24,28 +24,38 @@ public enum CommandWrap {
 
     public static func extract(from buffer: String, nonce: String, maxBytes: Int = 8192) -> Extracted? {
         let text = buffer.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "")
-        // The echoed typed line also holds the start marker; the last occurrence is the real one
-        // (or, before the real one prints, the echo, which has no end marker with digits after it).
+        // Only the printed marker ends in a newline: the echoed typed line has a literal `\n` after its copy.
+        // Everything before the last match, and so everything in the pane before the command, is left out.
         guard let start = text.range(of: "__BWL_S_\(nonce)__\n", options: .backwards) else { return nil }
         let body = text[start.upperBound...]
+        guard let end = end(in: body, nonce: nonce) else { return nil }
+        var out = String(body[..<end.at])
+        if out.hasSuffix("\n") { out.removeLast() }
+        var truncated = false
+        if out.utf8.count > maxBytes {
+            var tail = Data(out.utf8.suffix(maxBytes))
+            while let b = tail.first, b & 0xC0 == 0x80 { tail.removeFirst() }  // don't start mid-character
+            out = String(decoding: tail, as: UTF8.self)
+            truncated = true
+        }
+        return Extracted(output: out, exitCode: end.code, truncated: truncated)
+    }
 
-        // End marker needs digits: the typed line has `%d`, which never matches.
+    /// The exit code in the run's end marker wherever it is, start marker or not: tells that the command is over
+    /// when its output can't be read.
+    public static func exitCode(in buffer: String, nonce: String) -> Int32? {
+        end(in: Substring(buffer), nonce: nonce)?.code
+    }
+
+    /// End marker needs digits: the typed line has `%d`, which never matches.
+    private static func end(in body: Substring, nonce: String) -> (at: Substring.Index, code: Int32)? {
         let prefix = "__BWL_E_\(nonce)_"
         var from = body.startIndex
         while let hit = body.range(of: prefix, range: from..<body.endIndex) {
             let rest = body[hit.upperBound...]
             let digits = rest.prefix { $0.isASCII && $0.isNumber }
             if !digits.isEmpty, rest.dropFirst(digits.count).hasPrefix("__"), let code = Int32(digits) {
-                var out = String(body[..<hit.lowerBound])
-                if out.hasSuffix("\n") { out.removeLast() }
-                var truncated = false
-                if out.utf8.count > maxBytes {
-                    var tail = Data(out.utf8.suffix(maxBytes))
-                    while let b = tail.first, b & 0xC0 == 0x80 { tail.removeFirst() }  // don't start mid-character
-                    out = String(decoding: tail, as: UTF8.self)
-                    truncated = true
-                }
-                return Extracted(output: out, exitCode: code, truncated: truncated)
+                return (hit.lowerBound, code)
             }
             from = hit.upperBound
         }
