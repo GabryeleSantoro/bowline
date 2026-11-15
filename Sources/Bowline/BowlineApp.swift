@@ -17,6 +17,7 @@ struct BowlineApp: App {
 
         Settings {
             SettingsView()
+                .environment(model)
         }
     }
 }
@@ -72,6 +73,9 @@ struct BowlineCommands: Commands {
                 .keyboardShortcut("r").disabled(pane == nil)
             Toggle("Show Hidden Files", isOn: Binding(get: { pane?.showHidden ?? false }, set: { pane?.showHidden = $0 }))
                 .keyboardShortcut(".", modifiers: [.command, .shift]).disabled(pane == nil)
+            Divider()
+            Button("AI") { model.selection = .ai }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
             Divider()
         }
         CommandGroup(replacing: .newItem) {

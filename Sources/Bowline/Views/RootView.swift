@@ -25,6 +25,7 @@ struct RootView: View {
                     }
                 }
                 content(for: .sftp) { SFTPView() }
+                content(for: .ai) { AIView() }
                 ForEach(model.tabs) { tab in
                     content(for: .tab(tab.id)) {
                         PaneTree(layout: tab.layout, tab: tab, tabActive: model.selection == .tab(tab.id) && model.palette == nil)
@@ -82,6 +83,9 @@ struct TabStrip: View {
             }
             TabItem(title: "SFTP", icon: "folder", selected: model.selection == .sftp) {
                 model.selection = .sftp
+            }
+            TabItem(title: "AI", icon: "sparkles", selected: model.selection == .ai) {
+                model.selection = .ai
             }
             if !model.tabs.isEmpty {
                 Divider().frame(height: 16).padding(.horizontal, 2)

@@ -331,7 +331,8 @@ final class AppModel {
         tabs.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
     }
 
-    private var tabOrder: [TabSelection] { [.vault, .sftp] + tabs.map { .tab($0.id) } }
+    /// The strip's order, which ⌘1…⌘9 follow.
+    var tabOrder: [TabSelection] { [.vault, .sftp, .ai] + tabs.map { .tab($0.id) } }
 
     func selectTab(at index: Int) {
         if tabOrder.indices.contains(index) { selection = tabOrder[index] }

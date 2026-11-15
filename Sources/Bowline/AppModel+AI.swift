@@ -26,7 +26,7 @@ final class AIChat {
     /// From `aiSend` to the loop's `.finished`: the loop drops a send made while one runs.
     fileprivate(set) var busy = false
     fileprivate(set) var fullAccessConfirmedFor: UUID?
-    /// "Full access on <target> (tab n)" while that confirmation is up.
+    /// "Full access on <target> (tab n)" while that confirmation is up (`AppModel.aiLabel`).
     fileprivate(set) var pendingFullConfirm: String?
     /// Built at the chat's first send; observed, since it locks the target.
     fileprivate var loop: AgentLoop?
@@ -104,7 +104,16 @@ extension AppModel {
     }
 
     /// Cleared as soon as the session closes or exits (`aiSessionEnded`), so a target is always running.
-    private var aiTarget: TerminalSession? { ai.targetID.flatMap(session) }
+    var aiTarget: TerminalSession? { ai.targetID.flatMap(session) }
+
+    /// "Local (tab 4)": titles repeat, so the tab (numbered like ⌘4) and the pane, in a split, tell which terminal.
+    func aiLabel(_ target: TerminalSession) -> String {
+        guard let t = tabs.firstIndex(where: { $0.layout.panes.contains(target.id) }),
+              let n = tabOrder.firstIndex(of: .tab(tabs[t].id)) else { return target.title }
+        let panes = tabs[t].layout.panes
+        let pane = panes.count > 1 ? panes.firstIndex(of: target.id).map { ", pane \($0 + 1)" } ?? "" : ""
+        return "\(target.title) (tab \(n + 1)\(pane))"
+    }
 
     /// An AI command typed into the target that hasn't finished: running now, or left running by a timeout or Stop.
     var aiRunningCommand: String? { aiTarget?.aiRun?.command }
@@ -137,12 +146,8 @@ extension AppModel {
             ai.fullAccessConfirmedFor = nil
             return
         }
-        guard ai.mode != .full, let target = aiTarget,
-              let t = tabs.firstIndex(where: { $0.layout.panes.contains(target.id) }) else { return }
-        // Titles repeat ("Local"), so the tab (and pane, in a split) tells which terminal.
-        let panes = tabs[t].layout.panes
-        let pane = panes.count > 1 ? panes.firstIndex(of: target.id).map { ", pane \($0 + 1)" } ?? "" : ""
-        ai.pendingFullConfirm = "Full access on \(target.title) (tab \(t + 1)\(pane))"
+        guard ai.mode != .full, let target = aiTarget else { return }
+        ai.pendingFullConfirm = "Full access on \(aiLabel(target))"
     }
 
     func aiConfirmFull() {
