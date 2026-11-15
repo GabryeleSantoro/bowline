@@ -7,6 +7,7 @@ typealias Host = BowlineCore.Host
 enum TabSelection: Hashable {
     case vault
     case sftp
+    case ai
     case tab(UUID)
 }
 
@@ -81,6 +82,7 @@ final class AppModel {
     var conflict: ConflictPrompt?
     /// Started port-forwarding rules, by rule id.
     var forwardRuns: [UUID: ForwardRun] = [:]
+    let ai = AIChat()
 
     @ObservationIgnored let paths = RuntimePaths.standard
     @ObservationIgnored private var store: VaultStore?
@@ -126,6 +128,7 @@ final class AppModel {
         }
         open(.local, in: filePanes[0])
         startAutoForwards()
+        aiNewChat() // the saved default mode
     }
 
     // MARK: Vault
@@ -286,6 +289,7 @@ final class AppModel {
     func close(_ id: UUID) {
         session(id)?.terminate()
         sessions.removeAll { $0.id == id }
+        aiSessionEnded(id)
         for p in prompts where p.sessionID == id { answer(p, with: nil) }
         guard let t = tabIndex(containing: id) else { return }
         let order = tabs[t].layout.panes

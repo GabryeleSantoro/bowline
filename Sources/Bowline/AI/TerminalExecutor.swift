@@ -10,6 +10,8 @@ final class TerminalExecutor: CommandExecutor {
     /// A typed command, until its end marker shows, its shell is replaced or the user releases the terminal.
     struct Run {
         let nonce: String
+        /// What was typed, for the chat to show while it runs.
+        let command: String
         /// The normal buffer's cursor row when it was typed: its output is read from here on.
         let row: Int
         /// The shell it was typed into: once another runs (exit, reconnect), it can't still be running.
@@ -60,7 +62,7 @@ final class TerminalExecutor: CommandExecutor {
         }
         try Task.checkCancellation()
 
-        let run = Run(nonce: CommandWrap.nonce(), row: screen.cursorRow, pid: view.process.shellPid)
+        let run = Run(nonce: CommandWrap.nonce(), command: command, row: screen.cursorRow, pid: view.process.shellPid)
         session.aiRun = run
         // Left unfinished (timeout, Stop, exit): keep checking, so the terminal frees itself once it's over.
         defer { if session.aiRun?.nonce == run.nonce { Self.watch(run, on: session) } }
