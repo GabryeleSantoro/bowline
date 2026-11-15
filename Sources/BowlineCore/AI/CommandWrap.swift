@@ -14,9 +14,12 @@ public enum CommandWrap {
         return String((0..<12).map { _ in chars.randomElement()! })
     }
 
-    /// One line, so it is safe to type into bash/zsh/sh/fish alike.
+    /// One line, so it is safe to type into bash/zsh/sh/fish alike. The command goes through `eval`
+    /// in single quotes so `#`, `&`, `;` and unbalanced quotes can't swallow or break the end marker;
+    /// eval runs in the current shell, so cd/env persist and `$?` is the command's status.
     public static func wrapped(_ command: String, nonce: String) -> String {
-        "printf '__BWL_S_\(nonce)__\\n'; \(command); printf '__BWL_E_\(nonce)_%d__\\n' $?"
+        let quoted = command.replacingOccurrences(of: "'", with: "'\\''")
+        return "printf '__BWL_S_\(nonce)__\\n'; eval '\(quoted)'; printf '__BWL_E_\(nonce)_%d__\\n' $?"
     }
 
     public static func extract(from buffer: String, nonce: String, maxBytes: Int = 8192) -> Extracted? {
