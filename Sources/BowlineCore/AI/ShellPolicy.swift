@@ -5,7 +5,8 @@ public enum CommandVerdict: Equatable, Sendable { case readOnly, needsApproval, 
 public enum Gate: Equatable, Sendable { case run, ask }
 
 extension AIMode {
-    /// The caller sends `.rejected` back to the model before gating; should one reach the gate anyway, it never runs.
+    /// `.rejected` never auto-runs: it gates to `.ask`. Callers (Tasks 5-7) must still refuse `.rejected` text
+    /// themselves and send it back to the model, never type it, approved or not.
     public func gate(for verdict: CommandVerdict) -> Gate {
         switch (self, verdict) {
         case (_, .rejected), (.ask, _), (.safe, .needsApproval): .ask
@@ -18,6 +19,8 @@ extension AIMode {
 /// fully understand is `.needsApproval`. The command is typed into an interactive shell of unknown flavour
 /// (bash/zsh/sh/fish), so every check works on Unicode scalars, never on `Character`s (`"\r\n"` is one Character,
 /// and `>` + U+0301 is not `">"`).
+/// Out of reach for a string check: the user's shell config. Aliases (including zsh global aliases, which expand in
+/// argument positions), functions, a hijacked PATH, or bash `set -k` (turns `ls LD_PRELOAD=x` into an env var).
 public enum ShellPolicy {
     static let programs: Set<String> = ["ls", "cat", "head", "tail", "wc", "df", "du", "ps", "uptime", "whoami", "id",
                                         "hostname", "uname", "pwd", "echo", "date", "stat", "file", "grep", "find"]
@@ -71,13 +74,33 @@ public enum ShellPolicy {
         return words
     }
 
+    /// Read-only find primaries, operators and leading options (GNU and BSD). Anything else starting with `-` asks:
+    /// find variants keep adding writers (NetBSD `-rm`, BSD `-cpio`/`-ncpio`).
+    static let findWords: Set<String> = [
+        "-H", "-L", "-P", "-E", "-X", "-x", "-s",
+        "-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex", "-regextype",
+        "-lname", "-ilname", "-type", "-xtype", "-size", "-empty", "-links", "-inum", "-samefile", "-perm",
+        "-user", "-group", "-uid", "-gid", "-nouser", "-nogroup", "-fstype", "-readable", "-writable",
+        "-mtime", "-mmin", "-atime", "-amin", "-ctime", "-cmin", "-newer", "-anewer", "-cnewer", "-newermt", "-daystart",
+        "-maxdepth", "-mindepth", "-depth", "-d", "-xdev", "-mount", "-follow", "-noleaf",
+        "-print", "-print0", "-printf", "-ls", "-prune", "-quit", "-true", "-false",
+        "-o", "-or", "-a", "-and", "-not",
+    ]
+
     /// Allowlisted programs that can still write, given the wrong arguments.
     static func argsReadOnly(_ program: String, _ args: ArraySlice<String>) -> Bool {
         switch program {
-        // Actions that run, delete or write. Prefixes also cover -execdir, -okdir, -fprint0 and -fprintf.
-        case "find": !args.contains { a in ["-exec", "-ok", "-delete", "-fprint", "-fls"].contains { a.hasPrefix($0) } }
-        // `date 0101…`, `-s` and `--set` (or a getopt abbreviation like `--s`) set the clock.
-        case "date": args.allSatisfy { $0 == "-u" || $0.hasPrefix("+") }
+        // Actions that run, delete or write stay blocked by prefix (-execdir, -okdir, -fprint0, -fprintf), even if
+        // one is ever added to findWords. Other `-` words must be known, or a value like `-7`, `-10k` (-mtime, -size).
+        case "find": args.allSatisfy { a in
+            !["-exec", "-ok", "-delete", "-fprint", "-fls"].contains { a.hasPrefix($0) }
+                && (!a.hasPrefix("-") || findWords.contains(a) || a.wholeMatch(of: /-[0-9]+[cwbkMGTPsmhd]?/) != nil)
+        }
+        // `date 0101…`, `-s` and `--set` (or a getopt abbreviation like `--s`) set the clock, and busybox sets it
+        // from a second operand (`date +%s +30`): `-u` and at most one `+FORMAT`.
+        case "date": args.allSatisfy { $0 == "-u" || $0.hasPrefix("+") } && args.count { $0.hasPrefix("+") } <= 1
+        // illumos/Solaris `uname -S name` sets the nodename: display flags only, alone or combined (`-sr`).
+        case "uname": args.allSatisfy { $0.count > 1 && $0.hasPrefix("-") && $0.dropFirst().allSatisfy("asnrvmpoi".contains) }
         // `hostname name`, `-F file` and `-b name` set the hostname; only display flags pass.
         case "hostname": args.allSatisfy { ["-a", "-A", "-d", "-f", "-i", "-I", "-s"].contains($0) }
         // `-C` / `--compile` writes magic.mgc; getopt_long takes abbreviations, so any `--c…` asks.

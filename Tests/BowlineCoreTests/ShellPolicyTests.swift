@@ -10,6 +10,8 @@ import Testing
     "grep -rn 'foo bar' .", "grep \"a b\" f", "'ls' -l",         // quotes are removed like the shell does
     "ls ~", "ls ~/x", "find ~/logs -name x.log -type f -mtime +1",
     "date", "date -u +%Y-%m-%d", "date +\"%Y %m\"", "hostname", "hostname -f", "file -b x",
+    "find . -name x -type f", "find -L /var -maxdepth 2 -mtime -7 -size +1M -perm -644 -o -iname y -print0",
+    "uname", "uname -sr", "uname -m -n",
 ])
 func classifiesReadOnly(command: String) {
     #expect(ShellPolicy.classify(command) == .readOnly)
@@ -33,13 +35,16 @@ func classifiesReadOnly(command: String) {
     "find . -delete", "find . -exec rm {} +", "find . -execdir rm x", "find . -ok rm x", "find . -okdir rm x",
     "find . -fprint x", "find . -fprint0 x", "find . -fprintf x p", "find . -fls x",
     "find . '-delete'", "find . \"-exec\" rm x", "find . -del''ete", "find . -name x -delete",
+    // find primaries are an allowlist: unknown ones ask (NetBSD -rm deletes, BSD -cpio/-ncpio write archives)
+    "find . -rm", "find . -cpio out", "find . -ncpio out", "find . -name -foo", "find . -7x",
     // the program must really be the system one
     "./ls", "/tmp/ls", "x/../ls", "/bin/../tmp/ls", "/bin/ls/", "/usr/local/bin/ls",
     // argument checks still apply after the name is normalised
     "/usr/bin/find . -delete", "'find' . -delete", "/bin/date -s x", "/bin/hostname evil",
     // allowlisted programs that can write
     "hostname evil", "hostname -F f", "hostname -b x", "date -s 2020-01-01", "date --set=x", "date --s x",
-    "date 0101000025", "date -d yesterday", "file -C -m x", "file -bC", "file --compile", "file --comp",
+    "date 0101000025", "date -d yesterday", "date +%s +30", "date -u +%s +30",   // busybox sets the clock from a 2nd operand
+    "uname -S newname", "uname -aS", "uname x", "uname --all",                    // illumos `uname -S` sets the nodename "file -C -m x", "file -bC", "file --compile", "file --comp",
     // non-ASCII: NBSP is not a separator, a combining mark must not hide `>`
     "ls\u{A0}-l", "ls café", "cat a >\u{301}b",
 ])
