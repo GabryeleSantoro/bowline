@@ -1,0 +1,51 @@
+import Foundation
+
+/// Wraps an agent command in nonce-tagged markers and reads its output/exit code back
+/// out of the terminal buffer text.
+public enum CommandWrap {
+    public struct Extracted: Equatable, Sendable {
+        public var output: String
+        public var exitCode: Int32
+        public var truncated: Bool
+    }
+
+    public static func nonce() -> String {
+        let chars = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        return String((0..<12).map { _ in chars.randomElement()! })
+    }
+
+    /// One line, so it is safe to type into bash/zsh/sh/fish alike.
+    public static func wrapped(_ command: String, nonce: String) -> String {
+        "printf '__BWL_S_\(nonce)__\\n'; \(command); printf '__BWL_E_\(nonce)_%d__\\n' $?"
+    }
+
+    public static func extract(from buffer: String, nonce: String, maxBytes: Int = 8192) -> Extracted? {
+        let text = buffer.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "")
+        // The echoed typed line also holds the start marker; the last occurrence is the real one
+        // (or, before the real one prints, the echo, which has no end marker with digits after it).
+        guard let start = text.range(of: "__BWL_S_\(nonce)__\n", options: .backwards) else { return nil }
+        let body = text[start.upperBound...]
+
+        // End marker needs digits: the typed line has `%d`, which never matches.
+        let prefix = "__BWL_E_\(nonce)_"
+        var from = body.startIndex
+        while let hit = body.range(of: prefix, range: from..<body.endIndex) {
+            let rest = body[hit.upperBound...]
+            let digits = rest.prefix { $0.isASCII && $0.isNumber }
+            if !digits.isEmpty, rest.dropFirst(digits.count).hasPrefix("__"), let code = Int32(digits) {
+                var out = String(body[..<hit.lowerBound])
+                if out.hasSuffix("\n") { out.removeLast() }
+                var truncated = false
+                if out.utf8.count > maxBytes {
+                    var tail = Data(out.utf8.suffix(maxBytes))
+                    while let b = tail.first, b & 0xC0 == 0x80 { tail.removeFirst() }  // don't start mid-character
+                    out = String(decoding: tail, as: UTF8.self)
+                    truncated = true
+                }
+                return Extracted(output: out, exitCode: code, truncated: truncated)
+            }
+            from = hit.upperBound
+        }
+        return nil
+    }
+}
