@@ -14,27 +14,32 @@ final class AIChat {
         let reply: (Approval) -> Void
     }
 
-    /// Changed only by `aiSelectTarget`: never while a send runs, and Full access is asked again for a new target.
+    /// Changed only by `aiSelectTarget`, before the chat's first send: the target is locked per chat.
     fileprivate(set) var targetID: UUID?
     /// Changed only by `aiSelectMode` / `aiConfirmFull`, so Full access can't skip its confirmation.
     fileprivate(set) var mode = AIMode.ask {
         // Synchronously: the loop reads the mirror off the main actor right before it decides whether to ask.
-        didSet { modeMirror.withLock { $0 = mode } }
+        didSet { modeMirror.withLock { $0.mode = mode } }
     }
     fileprivate(set) var items: [ChatItem] = []
     fileprivate(set) var pendingApproval: PendingApproval?
     /// From `aiSend` to the loop's `.finished`: the loop drops a send made while one runs.
     fileprivate(set) var busy = false
     fileprivate(set) var fullAccessConfirmedFor: UUID?
-    /// "Full access on <target>" while that confirmation is up.
+    /// "Full access on <target> (tab n)" while that confirmation is up.
     fileprivate(set) var pendingFullConfirm: String?
+    /// Built at the chat's first send; observed, since it locks the target.
+    fileprivate var loop: AgentLoop?
+    /// What `loop` was built with: a send after a settings change starts a new loop with the new provider.
+    @ObservationIgnored fileprivate var loopSettings: AISettings?
 
-    /// `mode` for the loop, which can't wait for the main actor.
-    nonisolated let modeMirror = Mutex(AIMode.ask)
-    /// Built at the first send, so settings changes apply from the next chat.
-    @ObservationIgnored fileprivate var loop: AgentLoop?
-    /// Bumped when the loop is dropped: what an old loop still sends (updates, approvals) is ignored.
-    @ObservationIgnored fileprivate var generation = 0
+    /// `mode` for the loop, which can't wait for the main actor, and the generation it belongs to.
+    fileprivate nonisolated let modeMirror = Mutex((mode: AIMode.ask, generation: 0))
+    /// Bumped when the loop is dropped: what an old loop still sends (updates, approvals) is ignored, and it reads
+    /// Ask, so anything it still tries goes to an approval that denies it.
+    @ObservationIgnored fileprivate var generation = 0 {
+        didSet { modeMirror.withLock { $0.generation = generation } }
+    }
     /// One stream for every loop, so updates are applied in the order they were sent.
     fileprivate let updates: AsyncStream<(generation: Int, update: AgentUpdate)>.Continuation
 
@@ -47,9 +52,8 @@ final class AIChat {
         as `uname -a`.
         - Commands must be a single line. Prefer small, non-interactive commands, one step at a time, and check each \
         result before going on.
-        - Never run interactive or full-screen programs (vim, nano, less, more, man, top without -b, watch) or anything \
-        that prompts (ssh or sudo passwords, y/n questions): they hang until the user steps in. Use non-interactive \
-        forms instead, such as `top -b -n 1`, `git --no-pager log` or `sudo -n`.
+        - Avoid interactive programs (vim, less, top) and anything that prompts (ssh or sudo passwords, y/n \
+        questions): they hang until the user steps in.
         - If the user denies a command, don't retry it: ask what they would like instead.
         - When you are done, report the result briefly.
         """
@@ -108,20 +112,21 @@ extension AppModel {
     /// Nothing more can be typed into the target until its last AI command is over, or the user releases it.
     var aiTerminalBusy: Bool { aiTarget?.aiRun != nil }
 
+    /// That command already got a Ctrl-C (zsh then never prints the end marker): only Release is left.
+    var aiTerminalInterrupted: Bool { aiTarget?.aiRun?.interrupted == true }
+
+    /// The chat has started: a new target needs a new chat.
+    var aiTargetLocked: Bool { ai.loop != nil }
+
     func aiSaveSettings(_ s: AISettings) {
         vault.ai = s
     }
 
     func aiSelectTarget(_ id: UUID?) {
-        guard !ai.busy, id != ai.targetID, id.map({ session($0)?.state == .running }) ?? true else { return }
+        guard !aiTargetLocked, id != ai.targetID, id.map({ session($0)?.state == .running }) ?? true else { return }
         ai.targetID = id
         ai.pendingFullConfirm = nil
         if ai.mode == .full { aiSelectMode(.ask) }
-        // Its executor types into the old target.
-        if ai.loop != nil {
-            aiDropLoop()
-            ai.items.append(ChatItem(.notice("Target changed: the conversation with the model starts over")))
-        }
     }
 
     /// Ask and Safe apply at once. Full access waits for `aiConfirmFull()`, which names the target.
@@ -132,8 +137,12 @@ extension AppModel {
             ai.fullAccessConfirmedFor = nil
             return
         }
-        guard ai.mode != .full, let target = aiTarget else { return }
-        ai.pendingFullConfirm = "Full access on \(target.title)"
+        guard ai.mode != .full, let target = aiTarget,
+              let t = tabs.firstIndex(where: { $0.layout.panes.contains(target.id) }) else { return }
+        // Titles repeat ("Local"), so the tab (and pane, in a split) tells which terminal.
+        let panes = tabs[t].layout.panes
+        let pane = panes.count > 1 ? panes.firstIndex(of: target.id).map { ", pane \($0 + 1)" } ?? "" : ""
+        ai.pendingFullConfirm = "Full access on \(target.title) (tab \(t + 1)\(pane))"
     }
 
     func aiConfirmFull() {
@@ -154,16 +163,22 @@ extension AppModel {
             return ai.items.append(ChatItem(.notice("Configure a provider in Settings")))
         }
         guard let target = aiTarget else { return ai.items.append(ChatItem(.notice("Pick a terminal to work in"))) }
+        // A fixed key, or a switch to a local model, must not keep posting to the old provider.
+        if let old = ai.loopSettings, ai.loop != nil, !settings.sameProvider(as: old) {
+            aiDropLoop()
+            ai.items.append(ChatItem(.notice("Settings changed: the conversation with the model starts over")))
+        }
         let loop = ai.loop ?? aiMakeLoop(settings, target)
         ai.items.append(ChatItem(.user(text)))
         ai.busy = true
         Task { await loop.send(text) }
     }
 
-    /// Ends the running send. When idle after a timeout pause, sends Ctrl-C to the command still running instead.
+    /// Ends the running send. When idle after a timeout pause, sends Ctrl-C to the command still running instead, once:
+    /// a second one would hit whatever the user runs there by then.
     func aiStop() {
         if ai.busy { return aiEndSend() }
-        guard let target = aiTarget, target.aiRun != nil else { return }
+        guard let target = aiTarget, let run = target.aiRun, !run.interrupted else { return }
         let executor = TerminalExecutor(session: target)
         Task { await executor.interrupt() }
     }
@@ -195,10 +210,11 @@ extension AppModel {
         let chat = ai, generation = ai.generation, updates = ai.updates
         let loop = AgentLoop(client: URLSessionChatClient(settings: settings), executor: TerminalExecutor(session: target),
                              system: AIChat.systemPrompt,
-                             mode: { chat.modeMirror.withLock { $0 } },
+                             mode: { chat.modeMirror.withLock { $0.generation == generation ? $0.mode : .ask } },
                              approve: { await chat.approval(for: $0, generation: generation) },
                              onUpdate: { updates.yield((generation, $0)) })
         ai.loop = loop
+        ai.loopSettings = settings
         return loop
     }
 

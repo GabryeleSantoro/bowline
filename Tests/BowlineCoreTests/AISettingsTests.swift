@@ -39,3 +39,14 @@ func rejectsHTTPElsewhere(base: String) {
     #expect(AIPreset.lmStudio.baseURL == "http://localhost:1234/v1")
     #expect(AIPreset.allCases.filter(\.needsKey) == [.openRouter])
 }
+
+@Test func sameProviderIgnoresOnlyTheDefaultMode() {
+    let s = AISettings(preset: .openRouter, model: "m", apiKey: "k")
+    var mode = s, key = s, model = s, url = s
+    mode.defaultMode = .safe
+    key.apiKey = "k2"
+    model.model = "m2"
+    url.baseURL = "http://localhost:11434/v1"
+    #expect(s.sameProvider(as: mode))
+    #expect(!s.sameProvider(as: key) && !s.sameProvider(as: model) && !s.sameProvider(as: url))
+}

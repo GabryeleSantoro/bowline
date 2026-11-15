@@ -35,6 +35,13 @@ public struct AISettings: Codable, Equatable, Sendable {
         self.defaultMode = defaultMode
     }
 
+    /// Whether a chat started with `other` would talk to the same provider: everything counts but the default mode.
+    public func sameProvider(as other: AISettings) -> Bool {
+        var other = other
+        other.defaultMode = defaultMode
+        return other == self
+    }
+
     /// `<baseURL>/chat/completions`. Plain `http` is only accepted for loopback, so a key never crosses the network in clear.
     public func endpoint() throws -> URL {
         guard !model.trimmingCharacters(in: .whitespaces).isEmpty else { throw ConfigError.invalid(field: "model") }
