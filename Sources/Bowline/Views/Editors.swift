@@ -12,6 +12,15 @@ private struct CredentialFields: View {
     let defaultPort: Int
     /// The host being edited, which can't be its own jump hop.
     var hostID: UUID?
+    /// Which credential field to show; `nil` = derive from what's set (both when unset or mixed).
+    @State private var method: AuthMethod?
+
+    private enum AuthMethod: String, CaseIterable { case any = "Any", password = "Password", key = "Key" }
+
+    private var authMethod: AuthMethod {
+        method ?? (settings.keyID != nil && settings.password == nil ? .key
+            : settings.password != nil && settings.keyID == nil ? .password : .any)
+    }
 
     private var identity: Identity? {
         settings.identityID.flatMap { id in model.vault.identities.first { $0.id == id } }
@@ -52,8 +61,19 @@ private struct CredentialFields: View {
         if let u = settings.username, !SSHConfig.isValidUsername(u) {
             Text("Usernames can't contain spaces, quotes, % or #").font(.caption).foregroundStyle(.red)
         }
-        SecureField("Password", text: optional(\.password), prompt: Text(passwordPrompt))
-        if !model.vault.keys.isEmpty || settings.keyID != nil {
+        if transport == .ssh {
+            Picker("Authentication", selection: Binding(get: { authMethod }, set: { m in
+                method = m
+                if m == .password { settings.keyID = nil } else if m == .key { settings.password = nil }
+            })) {
+                ForEach(AuthMethod.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+        }
+        if authMethod != .key || transport != .ssh {
+            SecureField("Password", text: optional(\.password), prompt: Text(passwordPrompt))
+        }
+        if authMethod != .password, transport == .ssh, !model.vault.keys.isEmpty || settings.keyID != nil {
             Picker("Key", selection: $settings.keyID) {
                 Text(keyNoneLabel).tag(UUID?.none)
                 ForEach(model.vault.keys) { Text($0.label).tag(Optional($0.id)) }
