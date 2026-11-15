@@ -1,0 +1,41 @@
+import Foundation
+import Testing
+@testable import BowlineCore
+
+@Test func decodesVaultWithoutAI() throws {
+    let json = #"{"version":1,"groups":[],"hosts":[],"keys":[],"identities":[]}"#
+    let v = try JSONDecoder().decode(VaultData.self, from: Data(json.utf8))
+    #expect(v.ai == nil)
+}
+
+@Test func roundTripsAISettings() throws {
+    var v = VaultData()
+    v.ai = AISettings(preset: .ollama, model: "llama3", apiKey: "k", defaultMode: .safe)
+    #expect(v.ai?.baseURL == "http://localhost:11434/v1")
+    #expect(try JSONDecoder().decode(VaultData.self, from: JSONEncoder().encode(v)) == v)
+}
+
+@Test(arguments: ["https://openrouter.ai/api/v1/", "https://openrouter.ai/api/v1"])
+func endpointAppendsChatCompletions(base: String) throws {
+    let s = AISettings(baseURL: base, model: "m")
+    #expect(try s.endpoint().absoluteString == "https://openrouter.ai/api/v1/chat/completions")
+}
+
+@Test(arguments: ["http://localhost:11434/v1", "http://127.0.0.1:1/v1", "http://[::1]:1/v1"])
+func allowsHTTPOnlyForLoopback(base: String) throws {
+    _ = try AISettings(baseURL: base, model: "m").endpoint()
+}
+
+@Test(arguments: ["http://example.com/v1", "http://192.168.1.5/v1"])
+func rejectsHTTPElsewhere(base: String) {
+    #expect(throws: ConfigError.self) { try AISettings(baseURL: base, model: "m").endpoint() }
+}
+
+@Test func rejectsEmptyModel() {
+    #expect(throws: ConfigError.self) { try AISettings().endpoint() }
+}
+
+@Test func presetDefaults() {
+    #expect(AIPreset.lmStudio.baseURL == "http://localhost:1234/v1")
+    #expect(AIPreset.allCases.filter(\.needsKey) == [.openRouter])
+}
