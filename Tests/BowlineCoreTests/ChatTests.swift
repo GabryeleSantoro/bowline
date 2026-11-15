@@ -109,6 +109,69 @@ private func chunk(_ delta: String, finish: String = "null") -> String {
     #expect(try feedAll(["data: not json", "event: ping", "data:"]).isEmpty)
 }
 
+// MARK: Fix round 1
+
+@Test func unindexedCallsInSeparateChunksStaySeparate() throws {
+    let events = try feedAll([
+        chunk(#"{"tool_calls":[{"id":"a","function":{"name":"run_command","arguments":"{\"command\":\"ls\"}"}}]}"#),
+        chunk(#"{"tool_calls":[{"id":"b","function":{"name":"run_command","arguments":"{\"command\":\"pwd\"}"}}]}"#),
+        chunk("{}", finish: #""tool_calls""#),
+    ])
+    #expect(events == [.toolCalls([
+        ToolCall(id: "a", name: "run_command", arguments: #"{"command":"ls"}"#),
+        ToolCall(id: "b", name: "run_command", arguments: #"{"command":"pwd"}"#),
+    ])])
+}
+
+@Test func indexZeroWithDifferentIdsAreSeparateCalls() throws {
+    let events = try feedAll([
+        chunk(#"{"tool_calls":[{"index":0,"id":"a","function":{"name":"run_command","arguments":"{\"command\":\"ls\"}"}}]}"#),
+        chunk(#"{"tool_calls":[{"index":0,"id":"b","function":{"name":"run_command","arguments":"{\"command\":\"pwd\"}"}}]}"#),
+        "data: [DONE]",
+    ])
+    guard case .toolCalls(let calls) = events.first else { Issue.record("no calls"); return }
+    #expect(calls.map(\.command) == ["ls", "pwd"])
+}
+
+@Test func repeatedIdOnEveryChunkIsOneCall() throws {
+    let events = try feedAll([
+        chunk(#"{"tool_calls":[{"id":"a","function":{"name":"run_command","arguments":"{\"command\":"}}]}"#),
+        chunk(#"{"tool_calls":[{"id":"a","function":{"arguments":"\"ls\"}"}}]}"#),
+        "data: [DONE]",
+    ])
+    #expect(events == [.toolCalls([ToolCall(id: "a", name: "run_command", arguments: #"{"command":"ls"}"#)])])
+}
+
+@Test func finishedFlagTracksCompletion() throws {
+    var d = SSEDecoder()
+    _ = try d.feed(line: chunk(#"{"content":"x"}"#))
+    #expect(!d.finished)
+    _ = try d.feed(line: chunk("{}", finish: #""stop""#))
+    #expect(d.finished)
+    var e = SSEDecoder()
+    _ = try e.feed(line: "data: [DONE]")
+    #expect(e.finished)
+}
+
+@Test func nullErrorDoesNotAbort() throws {
+    #expect(try feedAll([#"data: {"error":null,"choices":[{"delta":{"content":"x"}}]}"#]) == [.text("x")])
+}
+
+@Test func stringErrorPayloadThrows() {
+    var d = SSEDecoder()
+    #expect(throws: ChatError.api("boom")) { try d.feed(line: #"data: {"error":"boom"}"#) }
+}
+
+@Test func doneWithTrailingCRIsRecognised() throws {
+    var d = SSEDecoder()
+    _ = try d.feed(line: "data: [DONE]\r")
+    #expect(d.finished)
+}
+
+@Test func nonStringCommandIsNil() {
+    #expect(ToolCall(id: "1", name: "run_command", arguments: #"{"command":5}"#).command == nil)
+}
+
 // MARK: Request body
 
 private func decodeBody(_ messages: [ChatMessage]) throws -> [String: Any] {

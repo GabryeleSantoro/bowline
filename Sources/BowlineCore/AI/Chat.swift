@@ -80,17 +80,19 @@ public enum ChatRequest {
 
 public struct SSEDecoder {
     private var pending: [Int: ToolCall] = [:]
+    /// True once a non-empty finish_reason or [DONE] was seen; a stream ending with false is truncated.
+    public private(set) var finished = false
 
     public init() {}
 
     public mutating func feed(line: String) throws -> [ChatEvent] {
         guard line.hasPrefix("data:") else { return [] }  // blanks, ":" comments, other SSE fields
-        let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+        let payload = line.dropFirst(5).trimmingCharacters(in: .whitespacesAndNewlines)
         if payload == "[DONE]" { return flush() }
         guard let data = payload.data(using: .utf8),
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [] }
 
-        if let err = obj["error"] {
+        if let err = obj["error"], !(err is NSNull) {
             if let e = err as? [String: Any], let m = e["message"] as? String { throw ChatError.api(m) }
             throw ChatError.api((err as? String) ?? "Provider error")
         }
@@ -109,7 +111,12 @@ public struct SSEDecoder {
     }
 
     private mutating func absorb(_ frag: [String: Any], fallbackIndex: Int) {
-        let index = frag["index"] as? Int ?? fallbackIndex
+        var index = frag["index"] as? Int ?? fallbackIndex
+        // A different non-empty id on an occupied slot is a new call (Ollama sends index 0 or none for every call).
+        if let id = frag["id"] as? String, !id.isEmpty,
+           let existing = pending[index]?.id, !existing.isEmpty, existing != id {
+            index = (pending.keys.max() ?? -1) + 1
+        }
         var call = pending[index] ?? ToolCall(id: "", name: "", arguments: "")
         // id and name arrive once (some providers repeat them): keep the first non-empty value.
         if call.id.isEmpty, let id = frag["id"] as? String { call.id = id }
@@ -120,6 +127,7 @@ public struct SSEDecoder {
     }
 
     private mutating func flush() -> [ChatEvent] {
+        finished = true
         defer { pending = [:] }
         guard !pending.isEmpty else { return [] }
         return [.toolCalls(pending.sorted { $0.key < $1.key }.map(\.value))]
