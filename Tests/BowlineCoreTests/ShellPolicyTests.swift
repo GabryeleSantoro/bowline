@@ -44,7 +44,8 @@ func classifiesReadOnly(command: String) {
     // allowlisted programs that can write
     "hostname evil", "hostname -F f", "hostname -b x", "date -s 2020-01-01", "date --set=x", "date --s x",
     "date 0101000025", "date -d yesterday", "date +%s +30", "date -u +%s +30",   // busybox sets the clock from a 2nd operand
-    "uname -S newname", "uname -aS", "uname x", "uname --all",                    // illumos `uname -S` sets the nodename "file -C -m x", "file -bC", "file --compile", "file --comp",
+    "uname -S newname", "uname -aS", "uname x", "uname --all",                    // illumos `uname -S` sets the nodename
+    "file -C -m x", "file -bC", "file --compile", "file --comp",
     // non-ASCII: NBSP is not a separator, a combining mark must not hide `>`
     "ls\u{A0}-l", "ls café", "cat a >\u{301}b",
 ])
