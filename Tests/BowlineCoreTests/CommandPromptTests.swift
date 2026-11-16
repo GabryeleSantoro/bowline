@@ -42,4 +42,28 @@ final class CommandPromptTests: XCTestCase {
         XCTAssertTrue(m[0].content!.contains("Ubuntu"))
         XCTAssertEqual(m[1].content, "list files")
     }
+
+    func testSnippetParsesLabelAndBody() async throws {
+        let r = try await CommandPrompt.snippet(request: "x", client: StubClient(events: [.text("LABEL: Disk usage\ndf -h")]))
+        XCTAssertEqual(r.label, "Disk usage")
+        XCTAssertEqual(r.text, "df -h")
+    }
+
+    func testSnippetFallsBackToFirstLineLabel() async throws {
+        let r = try await CommandPrompt.snippet(request: "x", client: StubClient(events: [.text("df -h /{{path}}")]))
+        XCTAssertEqual(r.label, "df -h /{{path}}")
+        XCTAssertEqual(r.text, "df -h /{{path}}")
+    }
+
+    func testSnippetKeepsMultilineBody() async throws {
+        let r = try await CommandPrompt.snippet(request: "x", client: StubClient(events: [.text("LABEL: Tail\ncd {{dir}}\ntail -f {{file}}\n")]))
+        XCTAssertEqual(r.label, "Tail")
+        XCTAssertEqual(r.text, "cd {{dir}}\ntail -f {{file}}")
+    }
+
+    func testSnippetStripsFences() async throws {
+        let r = try await CommandPrompt.snippet(request: "x", client: StubClient(events: [.text("LABEL: Up\n```sh\nuptime\n```")]))
+        XCTAssertEqual(r.text, "uptime")
+        do { _ = try await CommandPrompt.snippet(request: "x", client: StubClient(events: [.text("  \n")])); XCTFail("expected error") } catch {}
+    }
 }

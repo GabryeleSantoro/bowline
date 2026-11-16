@@ -124,7 +124,7 @@ struct CommandBar: View {
         text = ""
     }
 
-    private static func message(_ error: Error) -> String {
+    static func message(_ error: Error) -> String {
         switch error as? ChatError {
         case .http(let c)?: return c == 401 || c == 403 ? "AI key rejected (\(c))" : "AI request failed (\(c))"
         case .api(let m)?: return m

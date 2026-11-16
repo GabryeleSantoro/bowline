@@ -94,6 +94,9 @@ struct SnippetEditor: View {
     @Environment(\.dismiss) private var dismiss
     let draft: SnippetDraft
     @State private var snippet: Snippet
+    @State private var request = ""
+    @State private var generating: Task<Void, Never>?
+    @State private var aiError: String?
 
     init(draft: SnippetDraft) {
         self.draft = draft
@@ -108,6 +111,20 @@ struct SnippetEditor: View {
                 Picker("Package", selection: $snippet.packageID) {
                     Text("None").tag(UUID?.none)
                     ForEach(model.vault.snippetPackages) { Text($0.label).tag(Optional($0.id)) }
+                }
+                if let client = model.commandPromptClient {
+                    HStack {
+                        TextField("Describe a snippet", text: $request, prompt: Text("Describe a snippet to generate"))
+                            .onSubmit { generate(client) }
+                        if generating != nil {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Button { generate(client) } label: { Image(systemName: "wand.and.stars") }
+                                .help("Generate label and text with AI. Review, then save.")
+                                .disabled(request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                    if let aiError { Text(aiError).font(.caption).foregroundStyle(.red) }
                 }
                 TextEditor(text: $snippet.text)
                     .font(.body.monospaced())
@@ -128,5 +145,25 @@ struct SnippetEditor: View {
             .padding()
         }
         .frame(width: 460)
+        .onDisappear { generating?.cancel() }
+    }
+
+    /// Fills label and text only; never saves or runs.
+    private func generate(_ client: any ChatClient) {
+        let ask = request.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard generating == nil, !ask.isEmpty else { return }
+        aiError = nil
+        generating = Task {
+            do {
+                let r = try await CommandPrompt.snippet(request: ask, client: client)
+                guard !Task.isCancelled else { return }
+                snippet.label = r.label
+                snippet.text = r.text
+            } catch is CancellationError {
+            } catch {
+                if !Task.isCancelled { aiError = CommandBar.message(error) }
+            }
+            generating = nil
+        }
     }
 }

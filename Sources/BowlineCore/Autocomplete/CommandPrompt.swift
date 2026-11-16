@@ -30,4 +30,36 @@ public enum CommandPrompt {
         guard let line = clean(reply) else { throw ChatError.api("The model returned no command") }
         return line
     }
+
+    static let snippetSystem = "You write a reusable terminal snippet from the user's description. Reply with a first line `LABEL: <short label>`, then the snippet text (one or more lines). Where an input varies, use a {{name}} placeholder. No explanation, no markdown, no code fences. The snippet is shown to the user for review and is not run automatically."
+
+    /// `LABEL: x` first line + body. Without that line the label is the body's first line. Fences are dropped.
+    public static func parseSnippet(_ reply: String) -> (label: String, text: String)? {
+        var lines = reply.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+        while let f = lines.first, f.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
+        var label = ""
+        if let f = lines.first?.trimmingCharacters(in: .whitespaces), f.uppercased().hasPrefix("LABEL:") {
+            label = String(f.dropFirst(6)).trimmingCharacters(in: .whitespaces)
+            lines.removeFirst()
+        }
+        let body = lines.filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }
+            .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return nil }
+        if label.isEmpty {
+            let first = body.split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? body
+            label = String(first.prefix(40))
+        }
+        return (label, body)
+    }
+
+    /// Throws `ChatError.api` when the model returns no snippet. Only the request is sent.
+    public static func snippet(request: String, client: ChatClient) async throws -> (label: String, text: String) {
+        var reply = ""
+        let messages = [ChatMessage(role: .system, content: snippetSystem), ChatMessage(role: .user, content: request)]
+        for try await event in client.stream(messages: messages) {
+            if case .text(let t) = event { reply += t }
+        }
+        guard let r = parseSnippet(reply) else { throw ChatError.api("The model returned no snippet") }
+        return r
+    }
 }
