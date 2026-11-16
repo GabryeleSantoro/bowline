@@ -30,14 +30,29 @@ extension AppModel {
 
     func scope(for session: TerminalSession) -> String { session.hostID?.uuidString ?? "local" }
 
-    /// Types the line into the focused pane and remembers it.
+    /// Types the line into the focused pane and remembers it, then hands focus to the pane so a prompt's answer
+    /// (`sudo`, `passwd`, `[Y/n]`) is typed there, not into the bar and its history. Beeps on the alt screen (vim, less).
     func sendFromBar(_ input: String) {
         guard let line = HistoryStore.sendable(input) else { return }
-        guard let pane = focusedPane else { return NSSound.beep() }
+        guard let pane = focusedPane,
+              pane.view.terminalContentSnapshot(region: .history(maximumScrollbackRows: 0))?.inputState.isAlternateBuffer != true
+        else { return NSSound.beep() }
         history.record(line, scope: scope(for: pane))
         if line == "sudo" || line.hasPrefix("sudo ") { sudoArm.arm(pane: pane.id, at: .now) } else { sudoArm.disarm() }
         pane.view.send(txt: line + "\r")
         saveHistory()
+        focusTerminal()
+    }
+
+    /// Keyboard focus to the selected tab's focused pane, after the current event (so a field being removed can't take
+    /// it back). Never a hidden tab's pane: `focusedPane` is nil off a terminal tab, and nothing while the palette is up.
+    func focusTerminal() {
+        DispatchQueue.main.async { [self] in
+            guard palette == nil, let p = focusedPane, let window = p.view.window,
+                  !((window.firstResponder as? NSView)?.isDescendant(of: p.view) ?? false) // e.g. its find bar
+            else { return }
+            window.makeFirstResponder(p.view)
+        }
     }
 
     /// True while a bar-sent sudo is waiting at a password prompt the pane's stored host password could answer. Reads the

@@ -33,7 +33,8 @@ struct RootView: View {
                     }
                 }
             }
-            if model.showCommandBar, case .tab = model.selection { CommandBar() }
+            // zIndex: its suggestion popup draws over the terminal above it.
+            if model.showCommandBar, case .tab = model.selection { CommandBar().zIndex(1) }
         }
         .ignoresSafeArea(edges: .top)
         .overlay { if let scope = model.palette { CommandPalette(scope: scope) } }

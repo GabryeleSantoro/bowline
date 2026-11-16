@@ -15,7 +15,9 @@ final class PathProbe {
         let (dir, prefix) = PathComplete.split(token)
         guard !dir.isEmpty, let listing = await listing(of: dir, in: session) else { return [] }
         let head = String(line[..<range.lowerBound])
-        return PathComplete.parse(lsOutput: listing, prefix: prefix).prefix(8).map {
+        // Only local names (this Mac's UTF-8 shell) may be non-ASCII; anything else is a remote listing.
+        let isLocal = if case .local = session.kind { true } else { false }
+        return PathComplete.parse(lsOutput: listing, prefix: prefix, asciiOnly: !isLocal).prefix(8).map {
             Suggestion(text: head + dir + PathComplete.escapeForLine($0), source: .path)
         }
     }

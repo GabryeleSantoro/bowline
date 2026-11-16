@@ -92,8 +92,8 @@ final class AppModel {
     /// Started port-forwarding rules, by rule id.
     var forwardRuns: [UUID: ForwardRun] = [:]
     let ai = AIChat()
-    /// The optional command bar under the terminal (⌘;). Off by default.
-    var showCommandBar = false
+    /// The optional command bar under the terminal (⌘;). Off by default. Hiding it (⌘;, Esc) gives the pane focus back.
+    var showCommandBar = false { didSet { if oldValue, !showCommandBar { focusTerminal() } } }
     /// Pane and time of the last bar-sent `sudo` command: the only time the fill chip may show. Holds no secret.
     var sudoArm = SudoArm()
     var history = HistoryStore()

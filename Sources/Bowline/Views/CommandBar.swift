@@ -21,7 +21,8 @@ struct CommandBar: View {
     @State private var selection: TextSelection?
 
     private var suggestions: [Suggestion] {
-        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Leading only: a trailing space is what asks for `<cmd> ` options. Whitespace-only input stays empty.
+        let input = String(text.drop(while: \.isWhitespace))
         guard model.gate.isActive(), let pane = model.focusedPane, !input.isEmpty, !prompting else { return [] }
         let base = SuggestionEngine.suggest(for: input, history: model.history.entries(scope: model.scope(for: pane)), snippets: model.vault.snippets)
         return base + (paths.text == text ? paths.list : [])
@@ -32,25 +33,6 @@ struct CommandBar: View {
         VStack(spacing: 0) {
             if !altScreen {
                 Divider()
-                ForEach(Array(list.enumerated()), id: \.offset) { i, s in
-                    HStack {
-                        Text(s.text).font(.system(.body, design: .monospaced)).lineLimit(1)
-                        if let d = s.detail { Text(d).foregroundStyle(.secondary) }
-                        Spacer()
-                    }
-                    .padding(.horizontal, 10).padding(.vertical, 3)
-                    .background(i == selected ? Color.accentColor.opacity(0.25) : .clear)
-                    .contentShape(Rectangle())
-                    .onTapGesture { text = s.text; focused = true }
-                }
-                if sudoChip {
-                    Button("Fill password") { model.fillSudoPassword(); sudoChip = false }
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .padding(.horizontal, 10).padding(.top, 4)
-                }
-                if let promptError {
-                    Text(promptError).font(.caption).foregroundStyle(.red).lineLimit(2).padding(.horizontal, 10).padding(.top, 4)
-                }
                 TextField(prompting ? "Describe what you want…" : "Command", text: $text, selection: $selection)
                     .textFieldStyle(.plain)
                     .font(.system(.body, design: .monospaced))
@@ -68,19 +50,24 @@ struct CommandBar: View {
                         selected = min(selected + 1, max(list.count - 1, 0)); return .handled }
                     .onKeyPress(.tab) {
                         guard list.indices.contains(selected) else { return .handled }
-                        text = list[selected].text
+                        text = list[selected].accepted(on: text)
                         return .handled
                     }
                     .onKeyPress(.escape) {
                         if prompting { cancelPrompt(); return .handled }
                         model.sudoArm.disarm()
-                        model.showCommandBar = false
-                        if let p = model.focusedPane { p.view.window?.makeFirstResponder(p.view) }
+                        model.showCommandBar = false // gives the pane focus back
                         return .handled
                     }
             }
         }
         .background(.bar)
+        // Floats above the field, so the bar keeps one height and the terminal never resizes (SIGWINCH) while typing.
+        .overlay(alignment: .top) {
+            if !altScreen, !list.isEmpty || sudoChip || promptError != nil {
+                popup(list).alignmentGuide(.top) { $0[.bottom] }
+            }
+        }
         .onChange(of: text) { selected = 0 }
         // Debounced: a new keystroke cancels this task before it probes.
         .task(id: text) {
@@ -106,10 +93,43 @@ struct CommandBar: View {
         .task {
             while !Task.isCancelled {
                 let alt = model.focusedPane?.view.terminalContentSnapshot(region: .history(maximumScrollbackRows: 0))?.inputState.isAlternateBuffer ?? false
-                if alt != altScreen { altScreen = alt }
+                if alt != altScreen {
+                    // The field is going away: its focus goes to the pane, or vim/less would not get the keys.
+                    if alt, focused { model.focusTerminal() }
+                    altScreen = alt
+                }
                 try? await Task.sleep(for: .milliseconds(300))
             }
         }
+    }
+
+    /// Suggestion rows, sudo chip and AI error, drawn over the terminal just above the field.
+    private func popup(_ list: [Suggestion]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Divider()
+            ForEach(Array(list.enumerated()), id: \.offset) { i, s in
+                HStack {
+                    Text(s.text).font(.system(.body, design: .monospaced)).lineLimit(1)
+                    if let d = s.detail { Text(d).foregroundStyle(.secondary) }
+                    Spacer()
+                }
+                .padding(.horizontal, 10).padding(.vertical, 3)
+                .background(i == selected ? Color.accentColor.opacity(0.25) : .clear)
+                .contentShape(Rectangle())
+                .onTapGesture { text = s.accepted(on: text); focused = true }
+            }
+            if sudoChip {
+                Button("Fill password") { model.fillSudoPassword(); sudoChip = false }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .padding(.horizontal, 10).padding(.top, 4)
+            }
+            if let promptError {
+                Text(promptError).font(.caption).foregroundStyle(.red).lineLimit(2).padding(.horizontal, 10).padding(.top, 4)
+            }
+        }
+        .padding(.bottom, 4)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(.bar)
     }
 
     private func generate() {

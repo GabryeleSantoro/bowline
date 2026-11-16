@@ -52,7 +52,7 @@ struct SettingsView: View {
                 Text("Hosts and groups can pick their own theme in their editor.").foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Autocomplete suggestions", isOn: Binding(get: { model.gate.isActive() },
+                Toggle("Autocomplete suggestions (off lasts until quit)", isOn: Binding(get: { model.gate.isActive() },
                                                                   set: { $0 ? model.enableAutocomplete() : model.disableAutocomplete(for: nil) }))
                 HStack {
                     Button("Off for this session") { model.disableAutocomplete(for: nil) }
