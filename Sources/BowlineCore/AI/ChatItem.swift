@@ -6,8 +6,8 @@ public struct ChatItem: Identifiable, Sendable {
     public enum Kind: Equatable, Sendable {
         case user(String)
         case assistant(String)
-        /// A command the agent ran and what it returned; a nil outcome means it hasn't finished.
-        case command(String, CommandOutcome?)
+        /// A command the agent ran and what it returned.
+        case command(String, CommandOutcome)
         case notice(String)
     }
 

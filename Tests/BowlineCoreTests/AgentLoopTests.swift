@@ -300,6 +300,25 @@ struct AgentLoopTests {
         #expect(approver.asked == ["rm b"])
     }
 
+    /// The session check is an await too: a switch to Ask landing there must still ask before anything runs.
+    @Test func modeSwitchDuringSessionCheckStillAsks() async throws {
+        let mode = Mutex(AIMode.full)
+        let client = ScriptedClient([turn(call("rm -rf x"))], fallback: .events([]))
+        let exec = FakeTerminal(), approver = Approver([], hold: true)
+        let loop = AgentLoop(client: client, executor: exec, system: "sys", mode: { mode.withLock { $0 } },
+                             approve: { await approver.approve($0) }, onUpdate: { _ in })
+        exec.state.withLock { $0.holdAlive = true }
+        let sending = Task { await loop.send("go") }
+        try await until { exec.checkingAlive }
+        mode.withLock { $0 = .ask }
+        exec.releaseAliveCheck()
+        try await until { approver.heldCount == 1 }
+        #expect(exec.ran.isEmpty)
+        approver.release(.run("rm -rf x"))
+        await sending.value
+        #expect(exec.ran == ["rm -rf x"])
+    }
+
     // MARK: Tool-call hygiene
 
     @Test(arguments: [#"{"comm"#, "{}", #"{"command":5}"#, #"{"command":"  "}"#, "not json", ""])
@@ -435,15 +454,22 @@ struct AgentLoopTests {
         expectValidTranscript(await rig.loop.messages)
     }
 
+    /// Like the terminal refusing to type (a previous command still running): the user and the model get the reason,
+    /// not a "may still be running".
     @Test func executorFailureStops() async {
-        struct Boom: Error {}
+        struct NotTyped: LocalizedError {
+            var errorDescription: String? { "nothing was typed: the terminal is in a full-screen program" }
+        }
         let rig = Rig(.full, [turn(call("ls", id: "a"), call("pwd", id: "b"))])
-        rig.exec.state.withLock { $0.failure = Boom() }
+        rig.exec.state.withLock { $0.failure = NotTyped() }
         await rig.send()
         #expect(rig.exec.ran == ["ls"])
         #expect(rig.client.requests.count == 1)
-        guard case .error = rig.log.all.first else { Issue.record("\(rig.log.all)"); return }
-        #expect(rig.log.all.last == .finished)
+        let failure = "Running the command failed: nothing was typed: the terminal is in a full-screen program"
+        #expect(rig.log.all == [.error(failure), .finished])
+        let replies = await rig.replies
+        #expect(replies.first == "error: \(failure)")
+        #expect(replies.last == "not run: \(failure)")
         expectValidTranscript(await rig.loop.messages)
     }
 
@@ -474,6 +500,9 @@ struct AgentLoopTests {
 
         await rig.send("again")
         #expect(rig.log.all == [.finished, .assistantText("done"), .finished])
+        // The unanswered first message takes the new text: never two user messages in a row.
+        #expect(await rig.loop.messages.map(\.role) == [.system, .user, .assistant])
+        #expect(await rig.loop.messages[1].content == "go\nagain")
         expectValidTranscript(await rig.loop.messages)
     }
 

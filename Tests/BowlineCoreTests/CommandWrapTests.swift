@@ -1,4 +1,5 @@
 import Foundation
+import SwiftTerm
 import Testing
 @testable import BowlineCore
 
@@ -11,7 +12,7 @@ private func echo(_ cmd: String = "echo hello") -> String { CommandWrap.wrapped(
     let w = CommandWrap.wrapped("ls -la", nonce: n)
     #expect(!w.contains("\n"))
     #expect(w.contains("ls -la"))
-    #expect(w.contains("__BWL_S_\(n)__"))
+    #expect(w.hasPrefix("printf '\\033[J__BWL_S_\(n)__\\n'; "))  // erases below the cursor first
     #expect(w.contains("__BWL_E_\(n)_%d__"))
 }
 
@@ -105,7 +106,7 @@ private func echo(_ cmd: String = "echo hello") -> String { CommandWrap.wrapped(
 
 // MARK: Executed through real shells (no typed-line echo here)
 
-private func run(_ shell: String, _ command: String) throws -> CommandWrap.Extracted? {
+private func output(_ shell: String, _ command: String) throws -> String {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: shell)
     p.arguments = ["-c", CommandWrap.wrapped(command, nonce: n)]
@@ -115,10 +116,39 @@ private func run(_ shell: String, _ command: String) throws -> CommandWrap.Extra
     try p.run()
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
-    return CommandWrap.extract(from: String(decoding: data, as: UTF8.self), nonce: n)
+    return String(decoding: data, as: UTF8.self)
+}
+
+private func run(_ shell: String, _ command: String) throws -> CommandWrap.Extracted? {
+    CommandWrap.extract(from: try output(shell, command), nonce: n)
 }
 
 private let shells = ["/bin/sh", "/bin/bash", "/bin/zsh"].filter { FileManager.default.isExecutableFile(atPath: $0) }
+
+private final class Quiet: TerminalDelegate {
+    func send(source: Terminal, data: ArraySlice<UInt8>) {}
+}
+
+/// The prompt sits above older text (a partly cleared screen): output printed over those rows would read back with
+/// their tails ("hiCRET-3") unless the start marker erases below the cursor first.
+@Test(arguments: shells)
+func startMarkerErasesOlderRowsBelow(shell: String) throws {
+    let raw = try output(shell, "echo hi")
+    #expect(raw.hasPrefix("\u{1B}[J__BWL_S_\(n)__\n"))  // this shell's printf turns `\033` into ESC
+
+    func screen(_ shellOutput: String) -> String {
+        let quiet = Quiet()
+        let term = Terminal(delegate: quiet, options: TerminalOptions(cols: 120, rows: 12))
+        term.feed(text: (0..<10).map { "SECRET-\($0)" }.joined(separator: "\r\n"))
+        term.feed(text: "\u{1B}[2;1H$ " + echo("echo hi").replacingOccurrences(of: "\n", with: "\r\n"))
+        term.feed(text: shellOutput.replacingOccurrences(of: "\n", with: "\r\n"))  // the tty's onlcr
+        return (0..<12).compactMap { term.getLine(row: $0)?.translateToString(trimRight: true) }.joined(separator: "\n")
+    }
+    #expect(CommandWrap.extract(from: screen(raw), nonce: n)?.output == "hi")
+    // Without the erase the test would catch the leak.
+    let unerased = raw.replacingOccurrences(of: "\u{1B}[J", with: "")
+    #expect(CommandWrap.extract(from: screen(unerased), nonce: n)?.output == "hiCRET-3")
+}
 
 @Test(arguments: shells, [
     ("echo hi # note", "hi", 0),

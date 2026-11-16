@@ -20,7 +20,8 @@ public struct CommandOutcome: Equatable, Sendable {
 
 /// The terminal the agent types into.
 public protocol CommandExecutor: Sendable {
-    /// Runs one command and returns within `timeout` (`timedOut: true` if it hasn't finished by then).
+    /// Runs one command and returns within `timeout` (`timedOut: true` if it hasn't finished by then). Throws when
+    /// it can't type it; the error's description is shown and told to the model.
     func run(_ command: String, timeout: Duration) async throws -> CommandOutcome
     /// Ctrl-C to the command in flight.
     func interrupt() async
@@ -78,7 +79,13 @@ public actor AgentLoop {
     public func send(_ text: String) async {
         guard task == nil else { return }
         stopped = false
-        messages.append(ChatMessage(role: .user, content: text))
+        // A send stopped or failed before the model answered leaves its user message last: two in a row break
+        // strict chat templates, so the new text joins it.
+        if let last = messages.last, last.role == .user {
+            messages[messages.count - 1].content = (last.content ?? "") + "\n" + text
+        } else {
+            messages.append(ChatMessage(role: .user, content: text))
+        }
         let t = Task { await converse() }
         task = t
         await t.value
@@ -166,6 +173,16 @@ public actor AgentLoop {
             onUpdate(.rejected(reason))
             return ("rejected: \(reason)", nil)
         }
+        // Before the gate, so reading the mode is the last thing before typing when nothing asks: a switch to Ask
+        // during this await still asks.
+        let alive = await executor.isAlive
+        if stopped { return ("not run: \(Self.stoppedReason)", Self.stoppedReason) }
+        guard alive else {
+            let dead = "The terminal session has ended"
+            onUpdate(.error(dead))
+            return ("not run: \(dead)", dead)
+        }
+
         var command = proposed
         if mode().gate(for: verdict) == .ask {
             onUpdate(.awaitingApproval(command: proposed))
@@ -178,14 +195,6 @@ public actor AgentLoop {
                 return ("edited command rejected: \(reason)", nil)
             }
             command = approved
-        }
-
-        let alive = await executor.isAlive
-        if stopped { return ("not run: \(Self.stoppedReason)", Self.stoppedReason) }
-        guard alive else {
-            let dead = "The terminal session has ended"
-            onUpdate(.error(dead))
-            return ("not run: \(dead)", dead)
         }
 
         commandInFlight = true

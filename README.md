@@ -73,7 +73,7 @@ Milestone 6 (Port forwarding) is done:
 Milestone 7 (AI agent) is done:
 
 - An AI tab (⇧⌘I) beside Vault and SFTP: chat with any OpenAI-compatible model (OpenRouter, Ollama, LM Studio or a custom URL). The API key lives only in the sealed vault
-- The agent types commands into a real terminal pane and reads the output back. Ask (approve each command), Safe (read-only commands run alone) and Full access modes; Stop sends Ctrl-C
+- The agent types commands into a real terminal pane (bash, zsh or sh; not fish) and reads the output back. Ask (approve each command), Safe (read-only commands run alone) and Full access modes; Stop sends Ctrl-C
 - Read the [M7 notes](docs/superpowers/plans/2026-11-15-bowline-m7-ai-agent.md) before using Full access: it has no deny list by design
 
 ## Quick start

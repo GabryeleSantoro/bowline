@@ -25,6 +25,12 @@ final class TerminalExecutor: CommandExecutor {
         var errorDescription: String? { "the terminal session has ended" }
     }
 
+    /// Nothing was typed, so nothing can still be running from this call.
+    private struct NotTyped: LocalizedError {
+        let reason: String
+        var errorDescription: String? { "nothing was typed: \(reason)" }
+    }
+
     private static let unread = "[output not captured: its start marker isn't in the terminal (output longer than the "
         + "scrollback, a cleared screen, or text left at the prompt). Rerun it piped into `tail -n 50` if you need it.]"
 
@@ -36,29 +42,21 @@ final class TerminalExecutor: CommandExecutor {
 
     var isAlive: Bool { session?.state == .running }
 
-    /// An AI command in this terminal may still be running, so nothing more is typed.
-    var isBusy: Bool { session?.aiRun != nil }
-
-    /// The user says the terminal is free again, e.g. after Ctrl-C on zsh, which never prints the end marker.
-    func releaseTerminal() {
-        session?.aiRun = nil
-    }
-
     func run(_ command: String, timeout: Duration) async throws -> CommandOutcome {
         guard let session, isAlive else { throw Ended() }
         let view = session.view
         if let old = session.aiRun {
             guard Self.isOver(old, in: view) else {
-                return Self.notTyped(old.interrupted
-                    ? "A previous command was interrupted but hasn't finished in the terminal; nothing was typed."
-                    : "A previous command is still running in the terminal; nothing was typed.")
+                throw NotTyped(reason: old.interrupted
+                    ? "a previous command was interrupted but hasn't finished in the terminal"
+                    : "a previous command is still running in the terminal")
             }
             session.aiRun = nil
         }
         guard let screen = view.terminalContentSnapshot(region: .history(maximumScrollbackRows: 0)) else { throw Ended() }
         // What's on the alt screen (less, vim, ssh into tmux) would take the line as keystrokes.
         guard !screen.inputState.isAlternateBuffer else {
-            return Self.notTyped("The terminal is in a full-screen program; nothing was typed.")
+            throw NotTyped(reason: "the terminal is in a full-screen program")
         }
         try Task.checkCancellation()
 
@@ -66,7 +64,10 @@ final class TerminalExecutor: CommandExecutor {
         session.aiRun = run
         // Left unfinished (timeout, Stop, exit): keep checking, so the terminal frees itself once it's over.
         defer { if session.aiRun?.nonce == run.nonce { Self.watch(run, on: session) } }
-        view.send(txt: CommandWrap.wrapped(command, nonce: run.nonce) + "\r")  // as typed: no bracketed paste, so it runs
+        // As typed: no bracketed paste, so it runs. First " ^E^U" kills text left at the prompt, so it doesn't join the
+        // line: Ctrl-E because bash's Ctrl-U kills only what is left of the cursor, the space so bash never rings
+        // the bell on an empty line. A shell without a line editor (dash) gets the tty's own Ctrl-U line kill.
+        view.send(txt: " \u{05}\u{15}" + CommandWrap.wrapped(command, nonce: run.nonce) + "\r")
 
         let deadline = ContinuousClock.now + timeout
         while true {
@@ -91,15 +92,11 @@ final class TerminalExecutor: CommandExecutor {
         }
     }
 
-    /// Ctrl-C, only while a command is in flight. The terminal stays busy until that command is known to be over.
+    /// Ctrl-C, once, only while a command is in flight. The terminal stays busy until that command is known to be over.
     func interrupt() async {
-        guard let session, session.aiRun != nil else { return }
+        guard let session, let run = session.aiRun, !run.interrupted else { return }
         session.aiRun?.interrupted = true
         session.view.send(txt: "\u{03}")
-    }
-
-    private static func notTyped(_ reason: String) -> CommandOutcome {
-        CommandOutcome(output: reason, exitCode: nil, timedOut: true)
     }
 
     private static func clear(_ run: Run, on session: TerminalSession) {

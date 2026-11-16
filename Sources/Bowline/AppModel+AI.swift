@@ -25,7 +25,6 @@ final class AIChat {
     fileprivate(set) var pendingApproval: PendingApproval?
     /// From `aiSend` to the loop's `.finished`: the loop drops a send made while one runs.
     fileprivate(set) var busy = false
-    fileprivate(set) var fullAccessConfirmedFor: UUID?
     /// "Full access on <target> (tab n)" while that confirmation is up (`AppModel.aiLabel`).
     fileprivate(set) var pendingFullConfirm: String?
     /// Built at the chat's first send; observed, since it locks the target.
@@ -118,17 +117,22 @@ extension AppModel {
     /// An AI command typed into the target that hasn't finished: running now, or left running by a timeout or Stop.
     var aiRunningCommand: String? { aiTarget?.aiRun?.command }
 
-    /// Nothing more can be typed into the target until its last AI command is over, or the user releases it.
-    var aiTerminalBusy: Bool { aiTarget?.aiRun != nil }
-
     /// That command already got a Ctrl-C (zsh then never prints the end marker): only Release is left.
     var aiTerminalInterrupted: Bool { aiTarget?.aiRun?.interrupted == true }
 
     /// The chat has started: a new target needs a new chat.
     var aiTargetLocked: Bool { ai.loop != nil }
 
+    /// A provider change mid-send stops that send, which would keep posting to the old provider; the next send starts
+    /// over with the new one (`aiSend`). Only the first change counts: this runs on every keystroke in Settings.
     func aiSaveSettings(_ s: AISettings) {
+        let before = vault.ai
         vault.ai = vault.ai.map { s.droppingKey(movedFrom: $0) } ?? s
+        if ai.busy, let used = ai.loopSettings, before?.sameProvider(as: used) == true,
+           vault.ai?.sameProvider(as: used) == false {
+            aiEndSend()
+            ai.items.append(ChatItem(.notice("Provider changed: stopped the current task")))
+        }
     }
 
     func aiSelectTarget(_ id: UUID?) {
@@ -141,19 +145,14 @@ extension AppModel {
     /// Ask and Safe apply at once. Full access waits for `aiConfirmFull()`, which names the target.
     func aiSelectMode(_ mode: AIMode) {
         ai.pendingFullConfirm = nil
-        guard mode == .full else {
-            ai.mode = mode
-            ai.fullAccessConfirmedFor = nil
-            return
-        }
+        guard mode == .full else { return ai.mode = mode }
         guard ai.mode != .full, let target = aiTarget else { return }
         ai.pendingFullConfirm = "Full access on \(aiLabel(target))"
     }
 
     func aiConfirmFull() {
-        guard ai.pendingFullConfirm != nil, let target = aiTarget else { return }
+        guard ai.pendingFullConfirm != nil, aiTarget != nil else { return }
         ai.pendingFullConfirm = nil
-        ai.fullAccessConfirmedFor = target.id
         ai.mode = .full
     }
 

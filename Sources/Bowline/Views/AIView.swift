@@ -304,7 +304,7 @@ private struct ChatRow: View {
 
 private struct CommandCard: View {
     let command: String
-    let outcome: CommandOutcome?
+    let outcome: CommandOutcome
     @State private var expanded = false
 
     var body: some View {
@@ -318,32 +318,30 @@ private struct CommandCard: View {
             }
             .font(.system(.callout, design: .monospaced))
             .padding(10)
-            if let outcome {
-                Divider()
-                if outcome.output.isEmpty {
-                    note("No output", outcome)
-                } else {
-                    Button { expanded.toggle() } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.right")
-                                .rotationEffect(.degrees(expanded ? 90 : 0))
-                            note(lineCount(outcome.output), outcome)
-                        }
-                        .contentShape(Rectangle())
+            Divider()
+            if outcome.output.isEmpty {
+                note("No output", outcome)
+            } else {
+                Button { expanded.toggle() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.right")
+                            .rotationEffect(.degrees(expanded ? 90 : 0))
+                        note(lineCount(outcome.output), outcome)
                     }
-                    .buttonStyle(.plain)
-                    if expanded {
-                        ScrollView {
-                            Text(outcome.output)
-                                .font(.system(.caption, design: .monospaced))
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(10)
-                        }
-                        .frame(maxHeight: 260)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .background(Color.primary.opacity(0.03))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if expanded {
+                    ScrollView {
+                        Text(outcome.output)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
                     }
+                    .frame(maxHeight: 260)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(Color.primary.opacity(0.03))
                 }
             }
         }
@@ -352,14 +350,10 @@ private struct CommandCard: View {
     }
 
     @ViewBuilder private var status: some View {
-        if let outcome {
-            if outcome.timedOut {
-                Text("still running").foregroundStyle(.orange)
-            } else if let code = outcome.exitCode {
-                Text("exit \(code)").foregroundStyle(code == 0 ? Color.secondary : .red)
-            }
-        } else {
-            ProgressView().controlSize(.small)
+        if outcome.timedOut {
+            Text("still running").foregroundStyle(.orange)
+        } else if let code = outcome.exitCode {
+            Text("exit \(code)").foregroundStyle(code == 0 ? Color.secondary : .red)
         }
     }
 
@@ -403,7 +397,10 @@ private struct ApprovalCard: View {
                     .textFieldStyle(.roundedBorder)
                     .font(.system(.body, design: .monospaced))
                     .focused(focus, equals: .edit)
-                    .onKeyPress(.return) { .handled }  // neither runs nor adds a newline (the policy rejects those)
+                    // Neither runs nor adds a newline (the policy rejects those), but confirms an input method's text.
+                    .onKeyPress(.return) {
+                        (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true ? .ignored : .handled
+                    }
             } else {
                 // All of it, however long: what runs must be what was read. Scrolls past 200 pt so the buttons stay put.
                 ScrollView {
