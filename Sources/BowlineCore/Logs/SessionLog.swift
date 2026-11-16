@@ -69,11 +69,49 @@ public struct SessionLogWriter: Sendable {
     }
 }
 
+/// A note pinned to a point in a log: the number of output bytes replayed when it was made.
+public struct LogBookmark: Codable, Equatable, Identifiable, Sendable {
+    public var id: UUID
+    public var offset: Int
+    public var note: String
+    public init(id: UUID = UUID(), offset: Int, note: String) {
+        self.id = id
+        self.offset = offset
+        self.note = note
+    }
+
+    public static func seal(_ marks: [LogBookmark], key: SymmetricKey) throws -> Data {
+        try ChaChaPoly.seal(JSONEncoder().encode(marks), using: key).combined
+    }
+
+    public static func open(_ data: Data, key: SymmetricKey) throws -> [LogBookmark] {
+        do {
+            return try JSONDecoder().decode([LogBookmark].self, from: ChaChaPoly.open(ChaChaPoly.SealedBox(combined: data), using: key))
+        } catch {
+            throw SessionLogError.corrupt
+        }
+    }
+}
+
 public struct SessionLogReader: Sendable {
     public let header: SessionLogHeader
     public let events: [SessionLogEvent]
     /// The file ended inside a frame (a crash or a copy in progress); everything before it was read.
     public let truncated: Bool
+
+    /// Just the header, without opening the rest (for lists).
+    public static func header(of data: Data, key: SymmetricKey) throws -> SessionLogHeader {
+        guard data.starts(with: LogFormat.magic) else { throw SessionLogError.notALog }
+        let start = data.startIndex + LogFormat.magic.count
+        guard data.endIndex - start >= 4 else { throw SessionLogError.notALog }
+        let n = data[start..<start + 4].reduce(0) { $0 << 8 | Int($1) }
+        guard data.endIndex - start - 4 >= n else { throw SessionLogError.notALog }
+        guard let plain = try? ChaChaPoly.open(ChaChaPoly.SealedBox(combined: data[start + 4..<start + 4 + n]), using: key) else { throw SessionLogError.corrupt }
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .secondsSince1970
+        guard let h = try? dec.decode(SessionLogHeader.self, from: plain) else { throw SessionLogError.corrupt }
+        return h
+    }
 
     public init(data: Data, key: SymmetricKey) throws {
         guard data.starts(with: LogFormat.magic) else { throw SessionLogError.notALog }

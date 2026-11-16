@@ -40,4 +40,14 @@ import Testing
     @Test func notALogThrows() {
         #expect(throws: SessionLogError.self) { try SessionLogReader(data: Data("hello".utf8), key: key) }
     }
+
+    @Test func headerOnly() throws {
+        #expect(try SessionLogReader.header(of: sample(), key: key).title == "web")
+    }
+
+    @Test func bookmarksRoundTrip() throws {
+        let marks = [LogBookmark(offset: 12, note: "deploy started")]
+        #expect(try LogBookmark.open(LogBookmark.seal(marks, key: key), key: key) == marks)
+        #expect(throws: SessionLogError.self) { try LogBookmark.open(Data("x".utf8), key: key) }
+    }
 }
