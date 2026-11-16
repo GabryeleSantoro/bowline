@@ -76,4 +76,48 @@ final class HistoryTests: XCTestCase {
         h.record(HistoryStore.sendable(" secret")!, scope: "a")
         XCTAssertTrue(h.entries(scope: "a").isEmpty)
     }
+
+    func testImportOldPrependsBelowRealEntries() {
+        var h = HistoryStore()
+        h.record("real1", scope: "a", now: Date(timeIntervalSince1970: 100))
+        h.record("real2", scope: "a", now: Date(timeIntervalSince1970: 200))
+        h.importOld(["old1", "old2", "old3"], scope: "a")
+        XCTAssertEqual(h.entries(scope: "a").map(\.command), ["real2", "real1", "old3", "old2", "old1"])
+    }
+
+    func testImportOldDoesNotEvictRealAtCap() {
+        var h = HistoryStore()
+        for i in 0..<HistoryStore.cap { h.record("real\(i)", scope: "a", now: Date(timeIntervalSince1970: 1000 + Double(i))) }
+        h.importOld((0..<10).map { "old\($0)" }, scope: "a")
+        let e = h.entries(scope: "a")
+        XCTAssertEqual(e.count, HistoryStore.cap)
+        XCTAssertTrue(e.allSatisfy { $0.command.hasPrefix("real") })
+        h.record("fresh", scope: "a")
+        XCTAssertEqual(h.entries(scope: "a").count, HistoryStore.cap)
+    }
+
+    func testImportOldKeepsNewestWhenRoomIsLimited() {
+        var h = HistoryStore()
+        for i in 0..<(HistoryStore.cap - 2) { h.record("real\(i)", scope: "a") }
+        h.importOld(["o1", "o2", "o3", "o4"], scope: "a")
+        let e = h.entries(scope: "a")
+        XCTAssertEqual(e.count, HistoryStore.cap)
+        XCTAssertEqual(e.suffix(2).map(\.command), ["o4", "o3"])
+        XCTAssertFalse(e.contains { $0.command == "o1" || $0.command == "o2" })
+    }
+
+    func testImportOldSkipsDuplicatesBlankAndLeadingSpace() {
+        var h = HistoryStore()
+        h.record("ls", scope: "a", now: Date(timeIntervalSince1970: 500))
+        h.importOld(["ls", "  ", " secret", "pwd  ", "pwd"], scope: "a")
+        XCTAssertEqual(h.entries(scope: "a").map(\.command), ["ls", "pwd"])
+        XCTAssertEqual(h.entries(scope: "a")[0].lastUsed, Date(timeIntervalSince1970: 500))
+    }
+
+    func testImportOldRecordsDistinctIncreasingDates() {
+        var h = HistoryStore()
+        h.importOld(["a", "b", "c"], scope: "s")
+        let d = h.entries(scope: "s").map(\.lastUsed)
+        XCTAssertEqual(d, [Date(timeIntervalSince1970: 2), Date(timeIntervalSince1970: 1), Date(timeIntervalSince1970: 0)])
+    }
 }

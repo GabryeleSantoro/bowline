@@ -32,6 +32,22 @@ public struct HistoryStore: Codable, Equatable, Sendable {
         byScope[scope] = list
     }
 
+    /// Adds imported shell history (oldest first) below all real entries, dated by file position (1970 + index).
+    /// Skips what `record` skips and what the scope already has; if the cap bites, imports are dropped, never real entries.
+    public mutating func importOld(_ commands: [String], scope: String) {
+        var list = byScope[scope] ?? []
+        var seen = Set(list.map(\.command))
+        var kept: [String] = []
+        for raw in commands.reversed() where !raw.hasPrefix(" ") && kept.count < max(0, Self.cap - list.count) {
+            var cmd = raw
+            while let last = cmd.last, last.isWhitespace { cmd.removeLast() }
+            if !cmd.isEmpty, seen.insert(cmd).inserted { kept.append(cmd) }
+        }
+        let old = kept.reversed().enumerated().map { HistoryEntry(command: $1, lastUsed: Date(timeIntervalSince1970: Double($0)), count: 1) }
+        list.insert(contentsOf: old, at: 0)
+        byScope[scope] = list
+    }
+
     /// What the command bar types: trailing whitespace stripped, leading space kept (it keeps a line out of history). Blank → nil.
     public static func sendable(_ input: String) -> String? {
         var line = input

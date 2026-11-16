@@ -65,21 +65,16 @@ extension AppModel {
 
     func saveAsSnippet(_ command: String) { upsert(Snippet(label: "", text: command)) }
 
-    /// Records the file's commands in the focused pane's scope, dated 1970 so real use outranks them.
-    /// Commands already in the scope are skipped (re-recording would demote them); never counted as bar usage.
+    /// Adds the file's commands to the focused pane's scope below real use (see `HistoryStore.importOld`); never counted as bar usage.
     @discardableResult
     func importShellHistory(_ url: URL, kind: ShellKind) -> Int {
         guard let pane = focusedPane, let data = try? Data(contentsOf: url) else { NSSound.beep(); return 0 }
         let scope = scope(for: pane)
         let existing = history.entries(scope: scope)
-        var seen = Set(existing.map(\.command))
-        let room = max(0, HistoryStore.cap - existing.count)
         let parsed = kind == .zsh ? HistoryImport.zsh(data) : HistoryImport.bash(data)
-        // Parsed is oldest first: keep the newest that fit, so old commands never evict real use.
-        let fresh = Array(parsed.reversed().filter { seen.insert($0).inserted }.prefix(room).reversed())
-        for c in fresh { history.record(c, scope: scope, now: Date(timeIntervalSince1970: 0)) }
+        history.importOld(parsed, scope: scope)
         saveHistory()
-        return fresh.count
+        return history.entries(scope: scope).count - existing.count
     }
 
     func pickAndImportHistory() {
