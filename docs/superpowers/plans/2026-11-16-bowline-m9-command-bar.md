@@ -231,7 +231,7 @@ public enum CommandPrompt {
 
 ## What shipped
 - Command bar (Cmd+;) under a terminal pane. It sends the line into the pane's pty and suggests as you type: history, snippets, ssh/shell option hints and paths. It hides while the pane is on the alternate screen (`vim`). A line typed with a leading space is sent but kept out of history.
-- History store: sealed with the vault key in `history.sealed` beside the vault, one scope per host (local panes share one), capped at 5000 entries. Only bar-sent commands are recorded.
+- History store: sealed with the vault key in `history.sealed` beside the vault, one scope per host, capped at 5000 entries. Only bar-sent commands are recorded.
 - Shell history import (zsh and bash) from Settings. Imported entries sort below real use and never evict real entries at the cap.
 - Save as snippet from a history row, and a History tab listing entries.
 - Disable autocomplete for the session or for a day (Settings toggle with expiry).
@@ -276,7 +276,7 @@ Spec items:
 - [ ] Disable for a day: no suggestions; re-enable works.
 
 Bar behavior:
-- [ ] Tab and Esc are handled in the bar's text field (Tab accepts, Esc closes).
+- [ ] Tab and Esc are handled in the bar's text field.
 - [ ] Focus returns to the terminal after the bar closes or sends.
 - [ ] A line with a leading space is sent but not recorded.
 - [ ] Save as snippet and the History tab work.
