@@ -1,0 +1,57 @@
+import CryptoKit
+import Foundation
+
+public struct HistoryEntry: Codable, Equatable, Sendable {
+    public var command: String
+    public var lastUsed: Date
+    public var count: Int
+}
+
+/// Per-scope (host UUID string or "local") command history, sealed like the vault.
+public struct HistoryStore: Codable, Equatable, Sendable {
+    public static let cap = 5000
+    // Stored oldest-first per scope; bumped entries move to the end.
+    private var byScope: [String: [HistoryEntry]] = [:]
+
+    public init() {}
+
+    public mutating func record(_ command: String, scope: String, now: Date = .now) {
+        guard !command.hasPrefix(" ") else { return }
+        var cmd = command
+        while let last = cmd.last, last.isWhitespace { cmd.removeLast() }
+        guard !cmd.isEmpty else { return }
+        var list = byScope[scope] ?? []
+        var entry = HistoryEntry(command: cmd, lastUsed: now, count: 0)
+        if let i = list.firstIndex(where: { $0.command == cmd }) {
+            entry.count = list[i].count
+            list.remove(at: i)
+        }
+        entry.count += 1
+        list.append(entry)
+        if list.count > Self.cap { list.removeFirst(list.count - Self.cap) }
+        byScope[scope] = list
+    }
+
+    public func entries(scope: String) -> [HistoryEntry] {
+        Array((byScope[scope] ?? []).reversed())
+    }
+
+    public mutating func remove(_ command: String, scope: String) {
+        byScope[scope]?.removeAll { $0.command == command }
+    }
+
+    public func seal(key: SymmetricKey) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try ChaChaPoly.seal(encoder.encode(self), using: key).combined
+    }
+
+    public static func open(_ data: Data, key: SymmetricKey) throws -> HistoryStore {
+        do {
+            let plain = try ChaChaPoly.open(ChaChaPoly.SealedBox(combined: data), using: key)
+            return try JSONDecoder().decode(HistoryStore.self, from: plain)
+        } catch {
+            throw VaultError.corrupt
+        }
+    }
+}
