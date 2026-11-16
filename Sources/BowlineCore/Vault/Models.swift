@@ -149,6 +149,42 @@ public struct PortForward: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// A folder for snippets. One level only.
+public struct SnippetPackage: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var label: String
+
+    public init(id: UUID = UUID(), label: String) {
+        self.id = id
+        self.label = label
+    }
+}
+
+/// A saved command, pasted or run into a terminal pane.
+public struct Snippet: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var label: String
+    public var text: String
+    public var packageID: UUID?
+
+    public init(id: UUID = UUID(), label: String, text: String, packageID: UUID? = nil) {
+        self.id = id
+        self.label = label
+        self.text = text
+        self.packageID = packageID
+    }
+
+    /// Blank text would type nothing.
+    public var isSavable: Bool { !text.allSatisfy(\.isWhitespace) }
+
+    /// What goes to the pty. The tty is typed into, so every line break is Return (`\r`). Run ends on one Return; Paste on none.
+    public func typed(run: Bool) -> String {
+        var t = text.replacingOccurrences(of: "\r\n", with: "\r").replacingOccurrences(of: "\n", with: "\r")
+        if run { if !t.hasSuffix("\r") { t += "\r" } } else if t.hasSuffix("\r") { t.removeLast() }
+        return t
+    }
+}
+
 public struct VaultData: Codable, Equatable, Sendable {
     public var version: Int
     public var hosts: [Host]
@@ -157,10 +193,15 @@ public struct VaultData: Codable, Equatable, Sendable {
     public var identities: [Identity]
     public var forwards: [PortForward]
     public var ai: AISettings?
+    public var snippets: [Snippet]
+    public var snippetPackages: [SnippetPackage]
 
     public init(version: Int = 1, hosts: [Host] = [], groups: [HostGroup] = [],
-                keys: [SSHKey] = [], identities: [Identity] = [], forwards: [PortForward] = [], ai: AISettings? = nil) {
+                keys: [SSHKey] = [], identities: [Identity] = [], forwards: [PortForward] = [], ai: AISettings? = nil,
+                snippets: [Snippet] = [], snippetPackages: [SnippetPackage] = []) {
         self.ai = ai
+        self.snippets = snippets
+        self.snippetPackages = snippetPackages
         self.version = version
         self.hosts = hosts
         self.groups = groups
@@ -179,6 +220,14 @@ public struct VaultData: Codable, Equatable, Sendable {
         identities = try c.decodeIfPresent([Identity].self, forKey: .identities) ?? []
         forwards = try c.decodeIfPresent([PortForward].self, forKey: .forwards) ?? []
         ai = try c.decodeIfPresent(AISettings.self, forKey: .ai)
+        snippets = try c.decodeIfPresent([Snippet].self, forKey: .snippets) ?? []
+        snippetPackages = try c.decodeIfPresent([SnippetPackage].self, forKey: .snippetPackages) ?? []
+    }
+
+    /// Deleting a package keeps its snippets, unpackaged.
+    public mutating func removePackage(_ id: UUID) {
+        snippetPackages.removeAll { $0.id == id }
+        for i in snippets.indices where snippets[i].packageID == id { snippets[i].packageID = nil }
     }
 }
 

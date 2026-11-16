@@ -33,6 +33,13 @@ struct CommandPalette: View {
                     model.connect(host)
                 }
             }
+        // Snippets type into the focused pane, so they only show while a terminal tab is selected.
+        let snippets = model.focusedPane == nil ? [] : model.vault.snippets.map { snippet in
+            Item(id: "snippet-\(snippet.id)", title: snippet.displayName,
+                 subtitle: snippet.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? "", icon: "text.append") {
+                model.send(snippet, run: true)
+            }
+        }.filter(matches)
         var actions = [
             Item(id: "local", title: "Local Terminal", icon: "apple.terminal") { model.openLocalTerminal() },
             Item(id: "sftp", title: "SFTP", icon: "folder") { model.selection = .sftp },
@@ -49,7 +56,7 @@ struct CommandPalette: View {
                 Item(id: "broadcast", title: "Toggle Broadcast Input", icon: "dot.radiowaves.left.and.right") { model.toggleBroadcast() },
             ]
         }
-        return hosts + tabs + actions.filter(matches)
+        return hosts + snippets + tabs + actions.filter(matches)
     }
 
     var body: some View {
