@@ -24,7 +24,8 @@ public enum PathComplete {
     }
 
     /// A completed name as it is put back on the bar line: unsafe characters get a backslash, so accepting a
-    /// suggestion and pressing Enter can never run `$(...)`, backticks or `;` hidden in a file name.
+    /// suggestion and pressing Enter can never run `$(...)`, backticks or `;` hidden in a file name. For remote names
+    /// this relies on `parse(asciiOnly:)` having dropped anything outside printable ASCII.
     public static func escapeForLine(_ s: String) -> String {
         let safe = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./@%+=:,-~")
         return String(s.flatMap { safe.contains($0) ? [$0] : ["\\", $0] })
@@ -33,12 +34,16 @@ public enum PathComplete {
     /// Lines of `ls -1p` (directories end in `/`) that start with `prefix`. Blanks are dropped, and so is any name
     /// with a control (Cc, incl. ESC and C1) or format (Cf, e.g. bidi override) character: remote names are untrusted
     /// and the line is typed into a pty, where such bytes are editing commands, not text.
-    public static func parse(lsOutput: String, prefix: String) -> [String] {
+    /// `asciiOnly` (every remote listing) also drops any name outside printable ASCII: under a C/POSIX remote locale
+    /// readline's convert-meta reads high-bit bytes as Meta keys, so U+0145 (C5 85) becomes M-E, M-C-e
+    /// (shell-expand-line), which strips the backslash escapes before Enter runs the line.
+    public static func parse(lsOutput: String, prefix: String, asciiOnly: Bool = true) -> [String] {
         lsOutput.split(separator: "\n") // not isNewline: U+0085 etc. would split one hostile name into two clean ones
             .map(String.init)
             .filter { name in
                 !name.trimmingCharacters(in: .whitespaces).isEmpty && name.hasPrefix(prefix)
                     && !name.unicodeScalars.contains { [.control, .format].contains($0.properties.generalCategory) }
+                    && (!asciiOnly || name.unicodeScalars.allSatisfy { (0x20...0x7E).contains($0.value) })
             }
     }
 

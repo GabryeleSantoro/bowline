@@ -77,6 +77,15 @@ final class HistoryTests: XCTestCase {
         XCTAssertTrue(h.entries(scope: "a").isEmpty)
     }
 
+    /// AI output and pasted text can carry control/format characters; in a pty they are editing commands, and a newline
+    /// would run a second line. All of them are dropped, so one Enter runs exactly the one line shown.
+    func testSendableStripsControlAndFormatCharacters() {
+        XCTAssertEqual(HistoryStore.sendable("ls\u{1B}[2J -la\u{07}\tx\u{202E}y\u{200B}"), "ls[2J -laxy")
+        XCTAssertEqual(HistoryStore.sendable("echo a\r\nrm b\n"), "echo arm b")
+        XCTAssertEqual(HistoryStore.sendable(" secret\u{85}\u{7F}"), " secret")
+        XCTAssertNil(HistoryStore.sendable("\u{200B}\u{1B}\n "))
+    }
+
     func testImportOldPrependsBelowRealEntries() {
         var h = HistoryStore()
         h.record("real1", scope: "a", now: Date(timeIntervalSince1970: 100))

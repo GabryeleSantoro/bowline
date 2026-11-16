@@ -63,6 +63,17 @@ final class PathCompleteTests: XCTestCase {
         XCTAssertTrue(PathComplete.isProbeSafe(dir: "/a/"))
     }
 
+    /// Under a C/POSIX remote locale readline's convert-meta turns high-bit bytes into editing commands (U+0145 is
+    /// C5 85: M-E, then M-C-e = shell-expand-line, which strips the backslash escapes). Remote names: printable ASCII only.
+    func testParseRemoteKeepsOnlyPrintableASCII() {
+        let out = "$(touch${IFS}PWNED)\u{0145}x\n\u{0145}\ncafé/\nplain\n$(touch x)\n"
+        XCTAssertEqual(PathComplete.parse(lsOutput: out, prefix: ""), ["plain", "$(touch x)"])
+        XCTAssertEqual(PathComplete.parse(lsOutput: out, prefix: "", asciiOnly: true), ["plain", "$(touch x)"])
+        XCTAssertEqual(PathComplete.parse(lsOutput: out, prefix: "", asciiOnly: false),
+                       ["$(touch${IFS}PWNED)\u{0145}x", "\u{0145}", "café/", "plain", "$(touch x)"])
+        XCTAssertEqual(PathComplete.parse(lsOutput: "c\u{1B}x\n", prefix: "", asciiOnly: false), [])
+    }
+
     func testParseIgnoresBlankLines() {
         XCTAssertEqual(PathComplete.parse(lsOutput: "\na\n\n  \nb\n", prefix: ""), ["a", "b"])
     }

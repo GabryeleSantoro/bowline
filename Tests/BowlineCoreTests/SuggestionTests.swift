@@ -45,6 +45,14 @@ final class SuggestionTests: XCTestCase {
         XCTAssertEqual(r.map(\.source), [.history, .snippet, .option])
     }
 
+    func testAcceptKeepsLeadingWhitespace() {
+        XCTAssertEqual(Suggestion(text: "git status", source: .history).accepted(on: " git st"), " git status")
+        XCTAssertEqual(Suggestion(text: "make ship", source: .snippet).accepted(on: "  dep"), "  make ship")
+        XCTAssertEqual(Suggestion(text: "ls -la", source: .option).accepted(on: "ls -"), "ls -la")
+        // Paths already carry the whole typed line.
+        XCTAssertEqual(Suggestion(text: " ls /etc/hosts", source: .path).accepted(on: " ls /etc/ho"), " ls /etc/hosts")
+    }
+
     func testGateInactiveWhenFutureExpiry() {
         let now = Date(timeIntervalSince1970: 100)
         XCTAssertFalse(AutocompleteGate(disabledUntil: now + 10, sessionOff: false).isActive(now: now))

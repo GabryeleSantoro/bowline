@@ -12,6 +12,12 @@ public struct Suggestion: Equatable, Sendable, Identifiable {
         self.detail = detail
         self.source = source
     }
+
+    /// The bar line after accepting this suggestion for `line`. Paths already hold the whole line; the rest keep its
+    /// leading whitespace, since a leading space is what keeps a command out of history.
+    public func accepted(on line: String) -> String {
+        source == .path ? text : String(line.prefix(while: \.isWhitespace)) + text
+    }
 }
 
 /// Small static table of common subcommands/flags, offered after "<cmd> ".

@@ -48,9 +48,13 @@ public struct HistoryStore: Codable, Equatable, Sendable {
         byScope[scope] = list
     }
 
-    /// What the command bar types: trailing whitespace stripped, leading space kept (it keeps a line out of history). Blank → nil.
+    /// What the command bar types: control (Cc, incl. `\n`/`\r`/tab/ESC) and format (Cf) characters dropped, so AI or
+    /// pasted text can't carry editing commands or a second line; trailing whitespace stripped, leading space kept (it
+    /// keeps a line out of history). Blank → nil.
     public static func sendable(_ input: String) -> String? {
-        var line = input
+        var line = String(String.UnicodeScalarView(input.unicodeScalars.filter {
+            ![.control, .format].contains($0.properties.generalCategory)
+        }))
         while let last = line.last, last.isWhitespace { line.removeLast() }
         return line.isEmpty ? nil : line
     }
