@@ -55,13 +55,16 @@ final class PathProbe {
     /// `ssh -O check` first: without a live master a fresh login would be needed, and that is never done here.
     /// The config's own ControlPath (`%C`, same alias) finds the terminal's master, so no `-S` is needed.
     private func remote(dir: String, configFile: URL, alias: String) async -> String? {
-        // Relative paths would depend on the remote shell's cwd, which ssh doesn't know.
-        guard dir.hasPrefix("/") || dir.hasPrefix("~/") else { return nil }
-        let arg = dir.hasPrefix("~/") ? "~/" + PathComplete.shellQuote(String(dir.dropFirst(2))) : PathComplete.shellQuote(dir)
         let env = Launch.baseEnvironment(ProcessInfo.processInfo.environment)
-        guard await Self.run(["-F", configFile.path, "-O", "check", alias], env: env) != nil else { return nil }
-        return await Self.run(["-F", configFile.path, "-o", "BatchMode=yes", "-o", "ControlMaster=no",
-                               "-o", "ClearAllForwardings=yes", alias, "ls -1p -- " + arg], env: env)
+        // The master's socket path as the session config resolves it (`ssh -G` is offline).
+        guard PathComplete.isProbeSafe(dir: dir),
+              let g = await Self.run(["-F", configFile.path, "-G", alias], env: env),
+              let line = g.split(separator: "\n").first(where: { $0.hasPrefix("controlpath ") }),
+              case let control = String(line.dropFirst("controlpath ".count)), control != "none",
+              let args = PathComplete.lsArguments(configPath: configFile.path, alias: alias, controlPath: control, dir: dir),
+              await Self.run(["-F", configFile.path, "-o", "ControlPath=" + control, "-O", "check", alias], env: env) != nil
+        else { return nil }
+        return await Self.run(args, env: env)
     }
 
     /// stdout of `/usr/bin/ssh`, or nil on a non-zero exit or after the timeout (the process is killed).

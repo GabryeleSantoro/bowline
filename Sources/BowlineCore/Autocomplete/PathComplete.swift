@@ -30,10 +30,29 @@ public enum PathComplete {
         return String(s.flatMap { safe.contains($0) ? [$0] : ["\\", $0] })
     }
 
-    /// Lines of `ls -1p` (directories end in `/`) that start with `prefix`, blanks dropped.
+    /// Lines of `ls -1p` (directories end in `/`) that start with `prefix`. Blanks are dropped, and so is any name
+    /// with a control (Cc, incl. ESC and C1) or format (Cf, e.g. bidi override) character: remote names are untrusted
+    /// and the line is typed into a pty, where such bytes are editing commands, not text.
     public static func parse(lsOutput: String, prefix: String) -> [String] {
-        lsOutput.split(whereSeparator: \.isNewline)
+        lsOutput.split(separator: "\n") // not isNewline: U+0085 etc. would split one hostile name into two clean ones
             .map(String.init)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && $0.hasPrefix(prefix) }
+            .filter { name in
+                !name.trimmingCharacters(in: .whitespaces).isEmpty && name.hasPrefix(prefix)
+                    && !name.unicodeScalars.contains { [.control, .format].contains($0.properties.generalCategory) }
+            }
+    }
+
+    /// Fail closed for non-POSIX remote shells (fish honours `\` inside single quotes). Escaped dirs never complete.
+    public static func isProbeSafe(dir: String) -> Bool { !dir.contains("\\") }
+
+    /// ssh arguments for the remote `ls`, or nil if `dir` must not be probed. Pinning `ControlPath` to the master's
+    /// resolved path and forcing `ProxyCommand=/usr/bin/false` means ssh can use the mux socket but, if it is gone,
+    /// cannot fall back to a direct (or jump-host) login. Only `~/` is left unquoted; `--` precedes the path.
+    public static func lsArguments(configPath: String, alias: String, controlPath: String, dir: String) -> [String]? {
+        guard isProbeSafe(dir: dir), dir.hasPrefix("/") || dir.hasPrefix("~/") else { return nil }
+        let arg = dir.hasPrefix("~/") ? "~/" + shellQuote(String(dir.dropFirst(2))) : shellQuote(dir)
+        return ["-F", configPath, "-o", "ControlPath=" + controlPath, "-o", "ProxyCommand=/usr/bin/false",
+                "-o", "BatchMode=yes", "-o", "ControlMaster=no", "-o", "ClearAllForwardings=yes",
+                alias, "ls -1p -- " + arg]
     }
 }
