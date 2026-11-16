@@ -113,6 +113,7 @@ struct BowlineCommands: Commands {
             Button("Split Down") { model.splitCurrent(.vertical) }.keyboardShortcut("d", modifiers: [.command, .shift]).disabled(!inTab)
             Button("Select Next Pane") { model.focusAdjacentPane(1) }.keyboardShortcut("]").disabled(!inTab)
             Button("Select Previous Pane") { model.focusAdjacentPane(-1) }.keyboardShortcut("[").disabled(!inTab)
+            Button("Zoom Pane") { model.toggleZoom() }.keyboardShortcut(.return, modifiers: [.command, .shift]).disabled(!inTab)
             Toggle("Broadcast Input", isOn: Binding(get: { model.currentTabIndex.map { model.tabs[$0].broadcast } ?? false },
                                                     set: { _ in model.toggleBroadcast() }))
                 .keyboardShortcut("b").disabled(!inTab)

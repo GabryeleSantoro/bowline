@@ -19,6 +19,8 @@ struct TerminalTab: Identifiable {
     var layout: PaneLayout
     var focus: UUID
     var broadcast = false
+    /// Shows only the focused pane; the others keep running.
+    var zoomed = false
 }
 
 enum PaletteScope {
@@ -66,7 +68,7 @@ final class AppModel {
     var saveError: String?
     var sessions: [TerminalSession] = []
     var tabs: [TerminalTab] = []
-    var selection: TabSelection = .vault
+    var selection: TabSelection = .vault { didSet { if let p = focusedPane { p.hasActivity = false } } }
     var palette: PaletteScope?
     var prompts: [PendingPrompt] = []
     var hostDraft: HostDraft?
@@ -272,6 +274,19 @@ final class AppModel {
 
     func focus(_ session: UUID) {
         if let t = tabIndex(containing: session), tabs[t].focus != session { tabs[t].focus = session }
+        self.session(session)?.hasActivity = false
+    }
+
+    /// A pane printed something: flag it unless the user is looking at it.
+    func noteOutput(_ id: UUID) {
+        guard let s = session(id), !s.hasActivity else { return }
+        if case let .tab(tab) = selection, let t = tabs.first(where: { $0.id == tab }), t.focus == id { return }
+        s.hasActivity = true
+    }
+
+    func toggleZoom() {
+        guard let t = currentTabIndex, tabs[t].layout.panes.count > 1 else { return }
+        tabs[t].zoomed.toggle()
     }
 
     func focusAdjacentPane(_ delta: Int) {

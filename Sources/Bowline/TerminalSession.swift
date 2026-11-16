@@ -28,6 +28,8 @@ final class TerminalSession: Identifiable {
     }
     /// When an automatic reconnect is due; `nil` when none is scheduled.
     var reconnectAt: Date?
+    /// Output arrived while this pane wasn't the one being looked at (the status dot).
+    var hasActivity = false
     /// The AI command typed last, until it is known to be over. Here rather than on the chat's executor, so a new chat
     /// on this terminal won't type into a command an old one left running either.
     var aiRun: TerminalExecutor.Run?
@@ -56,8 +58,9 @@ final class TerminalSession: Identifiable {
         self.model = model
         view = TermView(frame: CGRect(x: 0, y: 0, width: 800, height: 500),
                         font: nil, options: TerminalOptions(scrollback: 10_000))
-        view.processDelegate = self
         let id = id
+        view.processDelegate = self
+        view.onData = { [weak model] in model?.noteOutput(id) }
         view.onFocus = { [weak model] in model?.focus(id) }
         view.inputTargets = { [weak model] in model?.broadcastTargets(of: id) }
     }
@@ -158,6 +161,13 @@ final class TermView: LocalProcessTerminalView {
     /// Every pane in this pane's tab while it broadcasts, else `nil`.
     var inputTargets: (() -> [TermView]?)?
     var onFocus: (() -> Void)?
+    /// Called after each chunk of output is fed to the screen (status dots).
+    var onData: (() -> Void)?
+
+    override func dataReceived(slice: ArraySlice<UInt8>) {
+        super.dataReceived(slice: slice)
+        onData?()
+    }
     /// What `TerminalHost` last applied, so a SwiftUI update doesn't redo it (or undo an app's DECSCUSR cursor).
     var appliedTheme = ""
     var appliedCursor = ""
