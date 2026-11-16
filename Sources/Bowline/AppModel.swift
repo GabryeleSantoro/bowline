@@ -1,5 +1,6 @@
 import AppKit
 import BowlineCore
+import CryptoKit
 import Observation
 
 typealias Host = BowlineCore.Host
@@ -65,6 +66,8 @@ final class AppModel {
 
     var vault = VaultData() { didSet { scheduleSave() } }
     var loadError: String?
+    /// Seals session logs; the vault's key.
+    @ObservationIgnored var logKey: SymmetricKey?
     var saveError: String?
     var sessions: [TerminalSession] = []
     var tabs: [TerminalTab] = []
@@ -102,7 +105,9 @@ final class AppModel {
     private init() {
         do {
             try paths.prepare()
-            let store = VaultStore(fileURL: paths.vault, backupURL: paths.vaultBackup, key: try Keychain.vaultKey())
+            let key = try Keychain.vaultKey()
+            logKey = key
+            let store = VaultStore(fileURL: paths.vault, backupURL: paths.vaultBackup, key: key)
             vault = try store.load()
             self.store = store // set last: a failed load leaves `store` nil, so nothing ever overwrites the file
         } catch VaultError.corrupt {

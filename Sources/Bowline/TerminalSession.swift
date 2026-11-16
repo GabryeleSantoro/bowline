@@ -36,6 +36,7 @@ final class TerminalSession: Identifiable {
 
     /// Where a local shell starts (a restored workspace's saved cwd); `nil` = home.
     @ObservationIgnored var startDirectory: String?
+    @ObservationIgnored private var logger: SessionLogger?
     @ObservationIgnored private var osc7Directory: String?
     /// A local shell's working directory: asked of the kernel (no shell cooperation needed), else its last OSC 7 report.
     var cwd: String? {
@@ -72,7 +73,10 @@ final class TerminalSession: Identifiable {
                         font: nil, options: TerminalOptions(scrollback: 10_000))
         let id = id
         view.processDelegate = self
-        view.onData = { [weak model] in model?.noteOutput(id) }
+        view.onData = { [weak self, weak model] bytes in
+            model?.noteOutput(id)
+            self?.logger?.output(bytes)
+        }
         view.onFocus = { [weak model] in model?.focus(id) }
         view.inputTargets = { [weak model] in model?.broadcastTargets(of: id) }
     }
@@ -81,6 +85,7 @@ final class TerminalSession: Identifiable {
         guard let model else { return }
         if started { view.feed(text: "\r\n\u{1B}[2m— reconnecting —\u{1B}[0m\r\n") }
         started = true
+        if logger == nil { logger = model.makeLogger(for: self) }
         reconnectAt = nil
         let base = Launch.baseEnvironment(ProcessInfo.processInfo.environment)
         switch kind {
@@ -156,6 +161,7 @@ final class TerminalSession: Identifiable {
 
     func terminate() {
         closed = true
+        logger?.close()
         if state == .running { view.terminate() }
         cleanup()
     }
@@ -174,11 +180,11 @@ final class TermView: LocalProcessTerminalView {
     var inputTargets: (() -> [TermView]?)?
     var onFocus: (() -> Void)?
     /// Called after each chunk of output is fed to the screen (status dots).
-    var onData: (() -> Void)?
+    var onData: ((ArraySlice<UInt8>) -> Void)?
 
     override func dataReceived(slice: ArraySlice<UInt8>) {
         super.dataReceived(slice: slice)
-        onData?()
+        onData?(slice)
     }
     /// What `TerminalHost` last applied, so a SwiftUI update doesn't redo it (or undo an app's DECSCUSR cursor).
     var appliedTheme = ""
@@ -237,7 +243,7 @@ final class TermView: LocalProcessTerminalView {
 }
 
 extension TerminalSession: LocalProcessTerminalViewDelegate {
-    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
+    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) { logger?.resize(cols: newCols, rows: newRows) }
 
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}
 

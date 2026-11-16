@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage("optionAsMeta") private var optionAsMeta = false
     @AppStorage("autoReconnect") private var autoReconnect = true
     @AppStorage("restoreTabs") private var restoreTabs = true
+    @AppStorage("recordLogs") private var recordLogs = false
     @AppStorage(OpenWithMemory.key) private var openWithApps = Data()
 
     var body: some View {
@@ -20,6 +21,7 @@ struct SettingsView: View {
             Section {
                 Toggle("Reconnect automatically when a connection drops", isOn: $autoReconnect)
                 Toggle("Reopen tabs from last time on launch", isOn: $restoreTabs)
+                Toggle("Record session logs (encrypted, not for mosh)", isOn: $recordLogs)
             } header: {
                 Text("Connection")
             } footer: {

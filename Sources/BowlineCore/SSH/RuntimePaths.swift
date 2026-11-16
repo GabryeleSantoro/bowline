@@ -21,6 +21,8 @@ public struct RuntimePaths: Sendable, Equatable {
     public var keysDir: URL { support.appending(path: "keys") }
     public func publicKeyFile(for id: UUID) -> URL { keysDir.appending(path: id.uuidString.lowercased() + ".pub") }
     public func certificateFile(for id: UUID) -> URL { keysDir.appending(path: id.uuidString.lowercased() + "-cert.pub") }
+    /// Sealed session logs (`<date>-<id>.bwlog`) and their bookmark sidecars.
+    public var logsDir: URL { support.appending(path: "logs") }
     public var controlDir: URL { run.appending(path: "cm") }
     public var sessionsDir: URL { run.appending(path: "sessions") }
 
@@ -41,7 +43,7 @@ public struct RuntimePaths: Sendable, Equatable {
     /// Creates every directory with mode 0700, re-tightening any that already exist.
     public func prepare() throws {
         let fm = FileManager.default
-        for dir in [support, keysDir, run, controlDir, sessionsDir] {
+        for dir in [support, keysDir, logsDir, run, controlDir, sessionsDir] {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
         }
