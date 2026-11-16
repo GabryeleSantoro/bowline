@@ -131,6 +131,7 @@ final class AppModel {
         open(.local, in: filePanes[0])
         startAutoForwards()
         aiNewChat() // the saved default mode
+        restoreLastSession()
     }
 
     // MARK: Vault
@@ -361,6 +362,8 @@ final class AppModel {
     }
 
     func shutdown() {
+        // ponytail: saved on quit only (each save rewrites the .bak); a crash loses the layout. Save on change if that bites.
+        if loadError == nil { vault.lastSession = tabs.compactMap { workspace(of: $0, name: $0.name ?? "") } }
         saveTask?.cancel()
         if let store, loadError == nil { try? store.save(vault) }
         sessions.forEach { $0.terminate() }

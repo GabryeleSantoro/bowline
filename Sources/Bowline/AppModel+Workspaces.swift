@@ -30,7 +30,7 @@ extension AppModel {
         }
         let ids = Dictionary(uniqueKeysWithValues: zip(w.layout.panes, new.map(\.id)))
         let layout = w.layout.mapPanes { ids[$0]! }
-        openTab(new, layout: layout, focus: w.focus, name: w.name)
+        openTab(new, layout: layout, focus: w.focus, name: w.name.isEmpty ? nil : w.name)
     }
 
     func saveCurrentWorkspace() {
@@ -57,4 +57,15 @@ extension AppModel {
     }
 
     func deleteWorkspace(_ id: UUID) { vault.workspaces.removeAll { $0.id == id } }
+}
+
+extension AppModel {
+    /// Reopens the tabs left open at last quit (Settings → General can turn it off).
+    func restoreLastSession() {
+        guard loadError == nil, UserDefaults.standard.object(forKey: "restoreTabs") as? Bool ?? true else { return }
+        let last = vault.lastSession ?? []
+        let first = selection
+        last.forEach(openWorkspace)
+        if !last.isEmpty { selection = tabs.first.map { .tab($0.id) } ?? first }
+    }
 }
