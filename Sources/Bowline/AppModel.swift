@@ -94,6 +94,8 @@ final class AppModel {
     let ai = AIChat()
     /// The optional command bar under the terminal (⌘;). Off by default.
     var showCommandBar = false
+    /// Pane and time of the last bar-sent `sudo` command: the only time the fill chip may show. Holds no secret.
+    var sudoArmed: (pane: UUID, at: Date)?
     var history = HistoryStore()
     var gate = AutocompleteGate(disabledUntil: AppModel.storedDisabledUntil())
     /// Text for the command bar to pick up (History tab, Paste into bar).

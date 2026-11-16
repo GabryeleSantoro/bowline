@@ -35,8 +35,29 @@ extension AppModel {
         guard let line = HistoryStore.sendable(input) else { return }
         guard let pane = focusedPane else { return NSSound.beep() }
         history.record(line, scope: scope(for: pane))
+        sudoArmed = line == "sudo" || line.hasPrefix("sudo ") ? (pane.id, .now) : nil
         pane.view.send(txt: line + "\r")
         saveHistory()
+    }
+
+    /// True while a bar-sent sudo is waiting at a password prompt the pane's stored host password could answer. Reads the
+    /// live screen's cursor line only; the password is not touched here.
+    func sudoPromptShowing() -> Bool {
+        guard let armed = sudoArmed else { return false }
+        guard let pane = focusedPane, pane.id == armed.pane, Date.now.timeIntervalSince(armed.at) < 60,
+              case let .host(c, _) = pane.kind, c.transport != .telnet, c.password?.isEmpty == false,
+              let snap = pane.view.terminalContentSnapshot(region: .history(maximumScrollbackRows: 0)),
+              !snap.inputState.isAlternateBuffer,
+              let row = snap.rows.first(where: { $0.absoluteRow == snap.cursorRow }) else { return false }
+        return SudoPrompt.isPrompt(row.text)
+    }
+
+    /// Types the focused host's stored password and Enter into the pane, only if the prompt is still showing. The
+    /// password lives in a local for the call: not in history, state, logs or the bar.
+    func fillSudoPassword() {
+        guard sudoPromptShowing(), let pane = focusedPane, case let .host(c, _) = pane.kind, let password = c.password else { return }
+        sudoArmed = nil
+        pane.view.send(txt: password + "\r")
     }
 
     /// Plain-chat client (no tools) for text-to-command; nil when AI is not configured or a required key is missing.

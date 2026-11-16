@@ -9,6 +9,7 @@ struct CommandBar: View {
     @State private var text = ""
     @State private var selected = 0
     @State private var altScreen = false
+    @State private var sudoChip = false
     @State private var probe = PathProbe()
     /// Path completions and the exact text they were made for; shown only while the bar still holds that text.
     @State private var paths = PathResult(text: "", list: [])
@@ -42,6 +43,11 @@ struct CommandBar: View {
                     .contentShape(Rectangle())
                     .onTapGesture { text = s.text; focused = true }
                 }
+                if sudoChip {
+                    Button("Fill password") { model.fillSudoPassword(); sudoChip = false }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .padding(.horizontal, 10).padding(.top, 4)
+                }
                 if let promptError {
                     Text(promptError).font(.caption).foregroundStyle(.red).lineLimit(2).padding(.horizontal, 10).padding(.top, 4)
                 }
@@ -67,6 +73,7 @@ struct CommandBar: View {
                     }
                     .onKeyPress(.escape) {
                         if prompting { cancelPrompt(); return .handled }
+                        model.sudoArmed = nil
                         model.showCommandBar = false
                         if let p = model.focusedPane { p.view.window?.makeFirstResponder(p.view) }
                         return .handled
@@ -85,6 +92,15 @@ struct CommandBar: View {
             if !Task.isCancelled { paths = PathResult(text: line, list: list) }
         }
         .onAppear { focused = true; takeDraft() }
+        .onDisappear { model.sudoArmed = nil }
+        // At most once a second, and only does work while a bar-sent sudo is armed.
+        .task {
+            while !Task.isCancelled {
+                let show = model.sudoPromptShowing()
+                if show != sudoChip { sudoChip = show }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
         .onChange(of: model.barDraft) { takeDraft() }
         // Polled: the alt-screen flag isn't observable.
         .task {
