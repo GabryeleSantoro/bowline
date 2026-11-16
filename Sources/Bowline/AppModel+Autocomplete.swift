@@ -39,6 +39,18 @@ extension AppModel {
         saveHistory()
     }
 
+    /// Plain-chat client (no tools) for text-to-command; nil when AI is not configured or a required key is missing.
+    var commandPromptClient: (any ChatClient)? {
+        guard let s = vault.ai, !s.model.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        if s.preset.needsKey, (s.apiKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return nil }
+        return URLSessionChatClient(settings: s, withTools: false)
+    }
+
+    /// Only the request leaves the app. No host OS is stored, so none is sent.
+    func generateCommand(_ request: String, client: any ChatClient) async throws -> String {
+        try await CommandPrompt.generate(request: request, os: nil, shell: nil, client: client)
+    }
+
     enum ShellKind { case zsh, bash }
 
     private static let disabledUntilKey = "autocompleteDisabledUntil"

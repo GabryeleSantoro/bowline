@@ -4,9 +4,12 @@ import Foundation
 /// Streams chat completions from the configured OpenAI-compatible endpoint.
 struct URLSessionChatClient: ChatClient {
     let settings: AISettings
+    /// false = plain chat: the request carries no tool definitions.
+    let withTools: Bool
 
-    init(settings: AISettings) {
+    init(settings: AISettings, withTools: Bool = true) {
         self.settings = settings
+        self.withTools = withTools
     }
 
     func stream(messages: [ChatMessage]) -> AsyncThrowingStream<ChatEvent, Error> {
@@ -50,7 +53,7 @@ struct URLSessionChatClient: ChatClient {
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         }
         if settings.preset == .openRouter { request.setValue("Bowline", forHTTPHeaderField: "X-Title") }
-        request.httpBody = ChatRequest.body(model: settings.model.trimmingCharacters(in: .whitespaces), messages: messages, extra: settings.extraBody())
+        request.httpBody = ChatRequest.body(model: settings.model.trimmingCharacters(in: .whitespaces), messages: messages, extra: settings.extraBody(), withTools: withTools)
         return request
     }
 

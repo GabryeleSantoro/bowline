@@ -13,10 +13,15 @@ struct CommandBar: View {
     /// Path completions and the exact text they were made for; shown only while the bar still holds that text.
     @State private var paths = PathResult(text: "", list: [])
     @FocusState private var focused: Bool
+    /// Text-to-command: the bar holds a description instead of a command until Enter.
+    @State private var prompting = false
+    @State private var generating: Task<Void, Never>?
+    @State private var promptError: String?
+    @State private var selection: TextSelection?
 
     private var suggestions: [Suggestion] {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard model.gate.isActive(), let pane = model.focusedPane, !input.isEmpty else { return [] }
+        guard model.gate.isActive(), let pane = model.focusedPane, !input.isEmpty, !prompting else { return [] }
         let base = SuggestionEngine.suggest(for: input, history: model.history.entries(scope: model.scope(for: pane)), snippets: model.vault.snippets)
         return base + (paths.text == text ? paths.list : [])
     }
@@ -37,24 +42,31 @@ struct CommandBar: View {
                     .contentShape(Rectangle())
                     .onTapGesture { text = s.text; focused = true }
                 }
-                TextField("Command", text: $text)
+                if let promptError {
+                    Text(promptError).font(.caption).foregroundStyle(.red).lineLimit(2).padding(.horizontal, 10).padding(.top, 4)
+                }
+                TextField(prompting ? "Describe what you want…" : "Command", text: $text, selection: $selection)
                     .textFieldStyle(.plain)
                     .font(.system(.body, design: .monospaced))
                     .padding(8)
                     .focused($focused)
                     .onSubmit {
+                        if prompting { return generate() }
                         guard let line = HistoryStore.sendable(text) else { return }
                         model.sendFromBar(line)
                         text = ""
                     }
                     .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
-                    .onKeyPress(.downArrow) { selected = min(selected + 1, max(list.count - 1, 0)); return .handled }
+                    .onKeyPress(.downArrow) {
+                        if text.isEmpty, !prompting, model.commandPromptClient != nil { prompting = true; promptError = nil; return .handled }
+                        selected = min(selected + 1, max(list.count - 1, 0)); return .handled }
                     .onKeyPress(.tab) {
                         guard list.indices.contains(selected) else { return .handled }
                         text = list[selected].text
                         return .handled
                     }
                     .onKeyPress(.escape) {
+                        if prompting { cancelPrompt(); return .handled }
                         model.showCommandBar = false
                         if let p = model.focusedPane { p.view.window?.makeFirstResponder(p.view) }
                         return .handled
@@ -66,7 +78,7 @@ struct CommandBar: View {
         // Debounced: a new keystroke cancels this task before it probes.
         .task(id: text) {
             let line = text
-            guard model.gate.isActive(), let pane = model.focusedPane, PathComplete.lastToken(of: line) != nil else { return }
+            guard !prompting, model.gate.isActive(), let pane = model.focusedPane, PathComplete.lastToken(of: line) != nil else { return }
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             let list = await probe.suggestions(for: line, in: pane)
@@ -81,6 +93,43 @@ struct CommandBar: View {
                 if alt != altScreen { altScreen = alt }
                 try? await Task.sleep(for: .milliseconds(300))
             }
+        }
+    }
+
+    private func generate() {
+        let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard generating == nil, !request.isEmpty, let client = model.commandPromptClient else { return }
+        promptError = nil
+        generating = Task {
+            do {
+                let command = try await model.generateCommand(request, client: client)
+                guard !Task.isCancelled else { return }
+                // Back to normal mode with the command selected; it only runs on a second Enter.
+                prompting = false
+                text = command
+                selection = TextSelection(range: command.startIndex..<command.endIndex)
+            } catch is CancellationError {
+            } catch {
+                if !Task.isCancelled { promptError = Self.message(error) }
+            }
+            generating = nil
+        }
+    }
+
+    private func cancelPrompt() {
+        generating?.cancel()
+        generating = nil
+        prompting = false
+        promptError = nil
+        text = ""
+    }
+
+    private static func message(_ error: Error) -> String {
+        switch error as? ChatError {
+        case .http(let c)?: return c == 401 || c == 403 ? "AI key rejected (\(c))" : "AI request failed (\(c))"
+        case .api(let m)?: return m
+        case .truncatedStream?: return "AI reply was cut off"
+        case nil: return "AI request failed"
         }
     }
 
