@@ -9,6 +9,7 @@ enum TabSelection: Hashable {
     case vault
     case sftp
     case ai
+    case logs
     case tab(UUID)
 }
 
@@ -68,6 +69,7 @@ final class AppModel {
     var loadError: String?
     /// Seals session logs; the vault's key.
     @ObservationIgnored var logKey: SymmetricKey?
+    var logEntries: [LogEntry] = []
     var saveError: String?
     var sessions: [TerminalSession] = []
     var tabs: [TerminalTab] = []
@@ -359,7 +361,7 @@ final class AppModel {
     }
 
     /// The strip's order, which ⌘1…⌘9 follow.
-    var tabOrder: [TabSelection] { [.vault, .sftp, .ai] + tabs.map { .tab($0.id) } }
+    var tabOrder: [TabSelection] { [.vault, .sftp, .ai, .logs] + tabs.map { .tab($0.id) } }
 
     func selectTab(at index: Int) {
         if tabOrder.indices.contains(index) { selection = tabOrder[index] }

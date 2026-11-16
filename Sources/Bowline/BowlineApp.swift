@@ -76,6 +76,8 @@ struct BowlineCommands: Commands {
             Divider()
             Button("AI") { model.selection = .ai }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+            Button("Session Logs") { model.selection = .logs }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
             Button("Snippets") { model.showSnippets.toggle() }
                 .keyboardShortcut(".")
             Divider()

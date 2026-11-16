@@ -26,6 +26,7 @@ struct RootView: View {
                 }
                 content(for: .sftp) { SFTPView() }
                 content(for: .ai) { AIView() }
+                content(for: .logs) { LogsView() }
                 ForEach(model.tabs) { tab in
                     content(for: .tab(tab.id)) {
                         PaneTree(layout: tab.zoomed ? .pane(tab.focus) : tab.layout, tab: tab, tabActive: model.selection == .tab(tab.id) && model.palette == nil)
@@ -89,6 +90,9 @@ struct TabStrip: View {
             TabItem(title: "AI", icon: "sparkles", selected: model.selection == .ai,
                     badge: model.ai.pendingApproval != nil && model.selection != .ai ? "AI is waiting for approval" : nil) {
                 model.selection = .ai
+            }
+            TabItem(title: "Logs", icon: "text.document", selected: model.selection == .logs) {
+                model.selection = .logs
             }
             if !model.tabs.isEmpty {
                 Divider().frame(height: 16).padding(.horizontal, 2)
