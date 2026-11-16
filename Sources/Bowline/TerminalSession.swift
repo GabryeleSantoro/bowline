@@ -54,7 +54,7 @@ final class TerminalSession: Identifiable {
     @ObservationIgnored let view: TermView
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var token: String?
-    @ObservationIgnored private var configFile: URL?
+    @ObservationIgnored private(set) var configFile: URL?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var closed = false
     @ObservationIgnored private var launchedAt = Date.distantPast
