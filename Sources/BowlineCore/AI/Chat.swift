@@ -48,7 +48,7 @@ public enum ChatError: Error, Equatable, Sendable {
 }
 
 public enum ChatRequest {
-    public static func body(model: String, messages: [ChatMessage]) -> Data {
+    public static func body(model: String, messages: [ChatMessage], extra: [String: Any] = [:]) -> Data {
         let tool: [String: Any] = [
             "type": "function",
             "function": [
@@ -72,7 +72,7 @@ public enum ChatRequest {
             if let id = m.toolCallID { d["tool_call_id"] = id }
             return d
         }
-        let root: [String: Any] = ["model": model, "stream": true, "messages": wire, "tools": [tool]]
+        let root = extra.merging(["model": model, "stream": true, "messages": wire, "tools": [tool]] as [String: Any]) { _, new in new }
         // Only fails for non-JSON values, which this builder never produces.
         return (try? JSONSerialization.data(withJSONObject: root)) ?? Data()
     }

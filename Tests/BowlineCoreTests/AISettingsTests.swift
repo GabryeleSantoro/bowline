@@ -66,3 +66,17 @@ func rejectsHTTPElsewhere(base: String) {
     #expect(typed.droppingKey(movedFrom: old).apiKey == "k2")
     #expect(mode.droppingKey(movedFrom: old) == mode)
 }
+
+@Test func extraBodyMapsTuningPerProvider() throws {
+    var s = AISettings(preset: .openRouter, model: "m")
+    #expect(s.extraBody().isEmpty)
+    s.reasoningEffort = .high; s.temperature = 9; s.maxTokens = 100
+    s.providerOrder = " anthropic, ,openai "; s.providerSort = .latency; s.denyDataCollection = true
+    let b = s.extraBody()
+    #expect((b["reasoning"] as? [String: String]) == ["effort": "high"])
+    #expect(b["temperature"] as? Double == 2 && b["max_tokens"] as? Int == 100)
+    let p = try #require(b["provider"] as? [String: Any])
+    #expect(p["order"] as? [String] == ["anthropic", "openai"] && p["sort"] as? String == "latency" && p["data_collection"] as? String == "deny")
+    s.preset = .ollama
+    #expect(s.extraBody()["provider"] == nil && s.extraBody()["reasoning_effort"] as? String == "high")
+}

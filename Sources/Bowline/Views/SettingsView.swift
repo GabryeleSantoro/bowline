@@ -91,16 +91,39 @@ struct SettingsView: View {
             })) {
                 ForEach(AIPreset.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            TextField("Base URL", text: ai.baseURL, prompt: Text("https://example.com/v1"))
-            TextField("Model", text: ai.model, prompt: Text("As the provider names it"))
+            if settings.preset == .custom {
+                TextField("Base URL", text: ai.baseURL, prompt: Text("https://example.com/v1"))
+            } else {
+                LabeledContent("Endpoint") { Text(settings.baseURL).foregroundStyle(.secondary).textSelection(.enabled) }
+            }
+            TextField("Model", text: ai.model, prompt: Text(modelHint(settings.preset)))
             SecureField("API key", text: Binding(get: { settings.apiKey ?? "" }, set: { ai.wrappedValue.apiKey = $0.isEmpty ? nil : $0 }),
-                        prompt: Text(settings.preset == .openRouter ? "Required" : settings.preset == .custom ? "Optional" : "Optional for local models"))
+                        prompt: Text(settings.preset.needsKey ? "Required" : "Optional"))
             if settings.apiKey != nil, let host = AISettings.host(settings.baseURL) {
-                Text("Key is sent to \(host). Changing the provider or host clears it.").font(.caption).foregroundStyle(.secondary)
+                Text("Stored encrypted in your vault and sent only to \(host). Changing provider or host clears it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Picker("Reasoning effort", selection: ai.reasoningEffort) {
+                Text("Default").tag(ReasoningEffort?.none)
+                ForEach(ReasoningEffort.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+            }
+            TextField("Temperature", value: ai.temperature, format: .number, prompt: Text("Default (0 to 2)"))
+            TextField("Max output tokens", value: ai.maxTokens, format: .number.grouping(.never), prompt: Text("Default"))
+            if settings.preset == .openRouter {
+                TextField("Preferred providers", text: Binding(get: { settings.providerOrder ?? "" },
+                                                               set: { ai.wrappedValue.providerOrder = $0.isEmpty ? nil : $0 }),
+                          prompt: Text("e.g. anthropic, openai"))
+                Picker("Provider ranking", selection: ai.providerSort) {
+                    Text("Default").tag(ProviderSort?.none)
+                    ForEach(ProviderSort.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                }
+                Toggle("Only providers that don't store prompts", isOn: Binding(get: { settings.denyDataCollection ?? false },
+                                                                               set: { ai.wrappedValue.denyDataCollection = $0 ? true : nil }))
             }
             Picker("Default mode", selection: ai.defaultMode) {
                 ForEach(AIMode.allCases, id: \.self) { Text($0.title).tag($0) }
             }
+            Text(modeHelp(settings.defaultMode)).font(.caption).foregroundStyle(.secondary)
             if let problem = aiProblem {
                 Text(problem).foregroundStyle(.red)
             }
@@ -109,12 +132,28 @@ struct SettingsView: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if model.loadError != nil { Text("Unavailable: the vault could not be opened.") }
-                if settings.defaultMode == .full { Text("Full access is still confirmed for each chat, naming its terminal.") }
-                Text("OpenRouter and other hosted providers receive your prompts and the output of commands the AI runs.")
+                Text("The provider receives your prompts and the output of commands the AI runs. Local models (Ollama, LM Studio) keep it on this Mac.")
             }
             .foregroundStyle(.secondary)
         }
         .disabled(model.loadError != nil)
+    }
+
+    private func modelHint(_ p: AIPreset) -> String {
+        switch p {
+        case .openRouter: "e.g. anthropic/claude-sonnet-4.5"
+        case .ollama: "e.g. llama3.1 (as shown by `ollama list`)"
+        case .lmStudio: "The model loaded in LM Studio"
+        case .custom: "As the provider names it"
+        }
+    }
+
+    private func modeHelp(_ m: AIMode) -> String {
+        switch m {
+        case .ask: "Every command needs your approval before it runs."
+        case .safe: "Read-only commands run on their own; anything else asks first."
+        case .full: "Commands run without asking. Confirmed once per chat."
+        }
     }
 
     /// Only once something was saved, so an untouched section stays quiet.

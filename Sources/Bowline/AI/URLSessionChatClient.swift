@@ -50,7 +50,7 @@ struct URLSessionChatClient: ChatClient {
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         }
         if settings.preset == .openRouter { request.setValue("Bowline", forHTTPHeaderField: "X-Title") }
-        request.httpBody = ChatRequest.body(model: settings.model.trimmingCharacters(in: .whitespaces), messages: messages)
+        request.httpBody = ChatRequest.body(model: settings.model.trimmingCharacters(in: .whitespaces), messages: messages, extra: settings.extraBody())
         return request
     }
 

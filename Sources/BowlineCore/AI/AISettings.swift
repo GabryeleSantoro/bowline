@@ -18,6 +18,11 @@ public enum AIPreset: String, Codable, CaseIterable, Sendable {
     public var needsKey: Bool { self == .openRouter }
 }
 
+public enum ReasoningEffort: String, Codable, CaseIterable, Sendable { case low, medium, high }
+
+/// OpenRouter's `provider.sort`: how it ranks the providers serving a model.
+public enum ProviderSort: String, Codable, CaseIterable, Sendable { case price, throughput, latency }
+
 /// OpenAI-compatible provider settings. Lives in the sealed vault document, so the API key is encrypted at rest.
 public struct AISettings: Codable, Equatable, Sendable {
     public var preset: AIPreset
@@ -25,6 +30,15 @@ public struct AISettings: Codable, Equatable, Sendable {
     public var model: String
     public var apiKey: String?
     public var defaultMode: AIMode
+    // Optional tuning, nil = the provider's default. Optionals so vaults saved before these existed still decode.
+    public var reasoningEffort: ReasoningEffort?
+    public var temperature: Double?
+    public var maxTokens: Int?
+    /// OpenRouter only: comma-separated provider names tried in order, e.g. "anthropic, openai".
+    public var providerOrder: String?
+    public var providerSort: ProviderSort?
+    /// OpenRouter only: only route to providers that don't store or train on prompts. Terminal output is sensitive.
+    public var denyDataCollection: Bool?
 
     public init(preset: AIPreset = .openRouter, baseURL: String? = nil, model: String = "",
                 apiKey: String? = nil, defaultMode: AIMode = .ask) {
@@ -48,6 +62,23 @@ public struct AISettings: Codable, Equatable, Sendable {
         var s = self
         if apiKey == old.apiKey, preset != old.preset || Self.host(baseURL) != Self.host(old.baseURL) { s.apiKey = nil }
         return s
+    }
+
+    /// Extra top-level fields for the chat request, from the tuning settings. Out-of-range values are clamped, and the
+    /// OpenRouter-only ones are never sent to other hosts.
+    public func extraBody() -> [String: Any] {
+        var b: [String: Any] = [:]
+        if let e = reasoningEffort { b[preset == .openRouter ? "reasoning" : "reasoning_effort"] = preset == .openRouter ? ["effort": e.rawValue] : e.rawValue }
+        if let t = temperature { b["temperature"] = min(max(t, 0), 2) }
+        if let m = maxTokens, m > 0 { b["max_tokens"] = m }
+        guard preset == .openRouter else { return b }
+        var provider: [String: Any] = [:]
+        let order = (providerOrder ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if !order.isEmpty { provider["order"] = order }
+        if let s = providerSort { provider["sort"] = s.rawValue }
+        if denyDataCollection == true { provider["data_collection"] = "deny" }
+        if !provider.isEmpty { b["provider"] = provider }
+        return b
     }
 
     /// Lowercased; nil while the URL doesn't parse (e.g. half typed).

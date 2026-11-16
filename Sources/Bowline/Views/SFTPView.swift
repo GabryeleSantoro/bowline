@@ -27,11 +27,13 @@ struct SFTPView: View {
                 FilePaneView(pane: model.filePanes[0], other: model.filePanes[1])
                 FilePaneView(pane: model.filePanes[1], other: model.filePanes[0])
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             if !model.transfers.isEmpty {
                 Divider()
                 TransfersView().frame(height: min(CGFloat(model.transfers.count) * 44 + 34, 200))
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .sheet(item: $model.conflict) { ConflictSheet(prompt: $0) }
     }
 }
@@ -63,7 +65,7 @@ private struct FilePaneView: View {
             Divider()
             content
         }
-        .frame(minWidth: 340)
+        .frame(minWidth: 340, maxWidth: .infinity, maxHeight: .infinity)
         .focusedValue(\.filePane, pane)
         .onChange(of: pane.path, initial: true) { pathText = pane.path }
         .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
