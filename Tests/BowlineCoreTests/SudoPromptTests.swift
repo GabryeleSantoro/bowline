@@ -55,6 +55,7 @@ final class SudoArmTests: XCTestCase {
     func testCapAt60s() {
         var a = SudoArm()
         a.arm(pane: pane, at: t0)
+        XCTAssertTrue(a.observe(pane: pane, promptVisible: true, at: t0 + 2))
         XCTAssertTrue(a.observe(pane: pane, promptVisible: true, at: t0 + 59))
         XCTAssertFalse(a.observe(pane: pane, promptVisible: true, at: t0 + 60))
     }
@@ -64,5 +65,33 @@ final class SudoArmTests: XCTestCase {
         a.arm(pane: pane, at: t0)
         XCTAssertFalse(a.observe(pane: UUID(), promptVisible: true, at: t0 + 1))
         XCTAssertFalse(a.observe(pane: pane, promptVisible: true, at: t0 + 2))
+    }
+
+    func testFirstPromptAfter8sDoesNotShowChip() {
+        var a = SudoArm()
+        a.arm(pane: pane, at: t0)
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: true, at: t0 + 9))
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: true, at: t0 + 10))
+    }
+
+    func testFirstPromptWithin8sShowsChip() {
+        var a = SudoArm()
+        a.arm(pane: pane, at: t0)
+        XCTAssertTrue(a.observe(pane: pane, promptVisible: true, at: t0 + 3))
+    }
+
+    func testNegativeAgeDisarms() {
+        var a = SudoArm()
+        a.arm(pane: pane, at: t0)
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: true, at: t0 - 5))
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: true, at: t0 + 1))
+    }
+
+    func testRearmResetsTimers() {
+        var a = SudoArm()
+        a.arm(pane: pane, at: t0)
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: false, at: t0 + 70))
+        a.arm(pane: pane, at: t0 + 100)
+        XCTAssertTrue(a.observe(pane: pane, promptVisible: true, at: t0 + 103))
     }
 }

@@ -28,7 +28,7 @@ public struct SudoArm: Sendable {
     public mutating func observe(pane current: UUID?, promptVisible: Bool, at now: Date) -> Bool {
         guard pane != nil else { return false }
         let age = now.timeIntervalSince(armedAt)
-        guard current == pane, age < 60, promptVisible || (!seen && age < 8) else { disarm(); return false }
+        guard current == pane, (0..<60).contains(age), seen ? promptVisible : (0..<8).contains(age) else { disarm(); return false }
         if promptVisible { seen = true }
         return promptVisible
     }
