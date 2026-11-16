@@ -36,8 +36,20 @@ final class TerminalSession: Identifiable {
 
     /// Where a local shell starts (a restored workspace's saved cwd); `nil` = home.
     @ObservationIgnored var startDirectory: String?
-    /// The shell's last OSC 7 directory, if it reports one.
-    @ObservationIgnored var cwd: String?
+    @ObservationIgnored private var osc7Directory: String?
+    /// A local shell's working directory: asked of the kernel (no shell cooperation needed), else its last OSC 7 report.
+    var cwd: String? {
+        guard case .local = kind else { return nil }
+        let pid = view.process.shellPid
+        var info = proc_vnodepathinfo()
+        if pid > 0, proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, Int32(MemoryLayout<proc_vnodepathinfo>.size)) > 0 {
+            let path = withUnsafePointer(to: info.pvi_cdir.vip_path) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) { String(cString: $0) }
+            }
+            if !path.isEmpty { return path }
+        }
+        return osc7Directory
+    }
     @ObservationIgnored let view: TermView
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var token: String?
@@ -232,7 +244,7 @@ extension TerminalSession: LocalProcessTerminalViewDelegate {
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
         // OSC 7 carries file://host/path; keep the path, and only for a local shell (remote cwd isn't restored).
         guard case .local = kind, let directory, let url = URL(string: directory), url.isFileURL else { return }
-        cwd = url.path
+        osc7Directory = url.path
     }
 
     func processTerminated(source: TerminalView, exitCode: Int32?) {
