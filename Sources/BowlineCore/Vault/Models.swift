@@ -195,10 +195,16 @@ public struct VaultData: Codable, Equatable, Sendable {
     public var ai: AISettings?
     public var snippets: [Snippet]
     public var snippetPackages: [SnippetPackage]
+    public var workspaces: [Workspace]
+    /// The tabs open at last quit, reopened on launch.
+    public var lastSession: [Workspace]?
 
     public init(version: Int = 1, hosts: [Host] = [], groups: [HostGroup] = [],
                 keys: [SSHKey] = [], identities: [Identity] = [], forwards: [PortForward] = [], ai: AISettings? = nil,
-                snippets: [Snippet] = [], snippetPackages: [SnippetPackage] = []) {
+                snippets: [Snippet] = [], snippetPackages: [SnippetPackage] = [],
+                workspaces: [Workspace] = [], lastSession: [Workspace]? = nil) {
+        self.workspaces = workspaces
+        self.lastSession = lastSession
         self.ai = ai
         self.snippets = snippets
         self.snippetPackages = snippetPackages
@@ -222,6 +228,8 @@ public struct VaultData: Codable, Equatable, Sendable {
         ai = try c.decodeIfPresent(AISettings.self, forKey: .ai)
         snippets = try c.decodeIfPresent([Snippet].self, forKey: .snippets) ?? []
         snippetPackages = try c.decodeIfPresent([SnippetPackage].self, forKey: .snippetPackages) ?? []
+        workspaces = try c.decodeIfPresent([Workspace].self, forKey: .workspaces) ?? []
+        lastSession = try c.decodeIfPresent([Workspace].self, forKey: .lastSession)
     }
 
     /// Deleting a package keeps its snippets, unpackaged.

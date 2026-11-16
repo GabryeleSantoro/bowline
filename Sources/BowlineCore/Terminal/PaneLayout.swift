@@ -1,9 +1,9 @@
 import Foundation
 
 /// The panes of one tab: a tree of splits whose leaves are session IDs.
-public indirect enum PaneLayout: Equatable, Sendable {
+public indirect enum PaneLayout: Equatable, Sendable, Codable {
     /// `.horizontal` puts children side by side, `.vertical` stacks them.
-    public enum Axis: Sendable { case horizontal, vertical }
+    public enum Axis: String, Sendable, Codable { case horizontal, vertical }
 
     case pane(UUID)
     case split(Axis, [PaneLayout])
@@ -56,5 +56,15 @@ public indirect enum PaneLayout: Equatable, Sendable {
             return row.count == 1 ? row[0] : .split(.horizontal, row)
         }
         return rows.count == 1 ? rows[0] : .split(.vertical, rows)
+    }
+}
+
+extension PaneLayout {
+    /// The same shape with every leaf passed through `f`.
+    public func mapPanes(_ f: (UUID) -> UUID) -> PaneLayout {
+        switch self {
+        case let .pane(id): .pane(f(id))
+        case let .split(a, children): .split(a, children.map { $0.mapPanes(f) })
+        }
     }
 }

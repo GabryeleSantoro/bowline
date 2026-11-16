@@ -1,5 +1,6 @@
 import AppKit
 import BowlineCore
+import CryptoKit
 import Observation
 
 typealias Host = BowlineCore.Host
@@ -8,6 +9,7 @@ enum TabSelection: Hashable {
     case vault
     case sftp
     case ai
+    case logs
     case tab(UUID)
 }
 
@@ -19,6 +21,8 @@ struct TerminalTab: Identifiable {
     var layout: PaneLayout
     var focus: UUID
     var broadcast = false
+    /// Shows only the focused pane; the others keep running.
+    var zoomed = false
 }
 
 enum PaletteScope {
@@ -63,10 +67,13 @@ final class AppModel {
 
     var vault = VaultData() { didSet { scheduleSave() } }
     var loadError: String?
+    /// Seals session logs; the vault's key.
+    @ObservationIgnored var logKey: SymmetricKey?
+    var logEntries: [LogEntry] = []
     var saveError: String?
     var sessions: [TerminalSession] = []
     var tabs: [TerminalTab] = []
-    var selection: TabSelection = .vault
+    var selection: TabSelection = .vault { didSet { if let p = focusedPane { p.hasActivity = false } } }
     var palette: PaletteScope?
     var prompts: [PendingPrompt] = []
     var hostDraft: HostDraft?
@@ -100,7 +107,9 @@ final class AppModel {
     private init() {
         do {
             try paths.prepare()
-            let store = VaultStore(fileURL: paths.vault, backupURL: paths.vaultBackup, key: try Keychain.vaultKey())
+            let key = try Keychain.vaultKey()
+            logKey = key
+            let store = VaultStore(fileURL: paths.vault, backupURL: paths.vaultBackup, key: key)
             vault = try store.load()
             self.store = store // set last: a failed load leaves `store` nil, so nothing ever overwrites the file
         } catch VaultError.corrupt {
@@ -131,6 +140,7 @@ final class AppModel {
         open(.local, in: filePanes[0])
         startAutoForwards()
         aiNewChat() // the saved default mode
+        restoreLastSession()
     }
 
     // MARK: Vault
@@ -194,7 +204,7 @@ final class AppModel {
 
     // MARK: Sessions & tabs
 
-    private func makeSession(_ host: Host, verbose: Bool = false) -> TerminalSession {
+    func makeSession(_ host: Host, verbose: Bool = false) -> TerminalSession {
         TerminalSession(title: host.displayName, hostID: host.id,
                         kind: .host(vault.resolve(host), alias: SSHConfig.alias(for: host.id)), model: self, verbose: verbose)
     }
@@ -223,15 +233,19 @@ final class AppModel {
         openTab([localSession()])
     }
 
-    private func localSession() -> TerminalSession {
+    func localSession(directory: String? = nil) -> TerminalSession {
         let shell = UserDefaults.standard.string(forKey: "localShell").flatMap { $0.isEmpty ? nil : $0 }
             ?? ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
-        return TerminalSession(title: "Local", hostID: nil, kind: .local(shell: shell), model: self)
+        let session = TerminalSession(title: "Local", hostID: nil, kind: .local(shell: shell), model: self)
+        session.startDirectory = directory
+        return session
     }
 
-    private func openTab(_ new: [TerminalSession]) {
-        guard let layout = PaneLayout.grid(new.map(\.id)) else { return }
-        let tab = TerminalTab(layout: layout, focus: new[0].id)
+    /// Opens `new` as one tab: a grid unless `layout` (whose leaves are the sessions' ids) says otherwise.
+    func openTab(_ new: [TerminalSession], layout: PaneLayout? = nil, focus: Int = 0, name: String? = nil) {
+        guard let layout = layout ?? PaneLayout.grid(new.map(\.id)), new.indices.contains(focus) else { return }
+        var tab = TerminalTab(layout: layout, focus: new[focus].id)
+        tab.name = name
         sessions += new
         tabs.append(tab)
         selection = .tab(tab.id)
@@ -267,6 +281,19 @@ final class AppModel {
 
     func focus(_ session: UUID) {
         if let t = tabIndex(containing: session), tabs[t].focus != session { tabs[t].focus = session }
+        self.session(session)?.hasActivity = false
+    }
+
+    /// A pane printed something: flag it unless the user is looking at it.
+    func noteOutput(_ id: UUID) {
+        guard let s = session(id), !s.hasActivity else { return }
+        if case let .tab(tab) = selection, let t = tabs.first(where: { $0.id == tab }), t.focus == id { return }
+        s.hasActivity = true
+    }
+
+    func toggleZoom() {
+        guard let t = currentTabIndex, tabs[t].layout.panes.count > 1 else { return }
+        tabs[t].zoomed.toggle()
     }
 
     func focusAdjacentPane(_ delta: Int) {
@@ -334,7 +361,7 @@ final class AppModel {
     }
 
     /// The strip's order, which ⌘1…⌘9 follow.
-    var tabOrder: [TabSelection] { [.vault, .sftp, .ai] + tabs.map { .tab($0.id) } }
+    var tabOrder: [TabSelection] { [.vault, .sftp, .ai, .logs] + tabs.map { .tab($0.id) } }
 
     func selectTab(at index: Int) {
         if tabOrder.indices.contains(index) { selection = tabOrder[index] }
@@ -357,6 +384,8 @@ final class AppModel {
     }
 
     func shutdown() {
+        // ponytail: saved on quit only (each save rewrites the .bak); a crash loses the layout. Save on change if that bites.
+        if loadError == nil { vault.lastSession = tabs.compactMap { workspace(of: $0, name: $0.name ?? "") } }
         saveTask?.cancel()
         if let store, loadError == nil { try? store.save(vault) }
         sessions.forEach { $0.terminate() }

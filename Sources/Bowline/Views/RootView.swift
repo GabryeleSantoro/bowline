@@ -26,9 +26,10 @@ struct RootView: View {
                 }
                 content(for: .sftp) { SFTPView() }
                 content(for: .ai) { AIView() }
+                content(for: .logs) { LogsView() }
                 ForEach(model.tabs) { tab in
                     content(for: .tab(tab.id)) {
-                        PaneTree(layout: tab.layout, tab: tab, tabActive: model.selection == .tab(tab.id) && model.palette == nil)
+                        PaneTree(layout: tab.zoomed ? .pane(tab.focus) : tab.layout, tab: tab, tabActive: model.selection == .tab(tab.id) && model.palette == nil)
                     }
                 }
             }
@@ -90,6 +91,9 @@ struct TabStrip: View {
                     badge: model.ai.pendingApproval != nil && model.selection != .ai ? "AI is waiting for approval" : nil) {
                 model.selection = .ai
             }
+            TabItem(title: "Logs", icon: "text.document", selected: model.selection == .logs) {
+                model.selection = .logs
+            }
             if !model.tabs.isEmpty {
                 Divider().frame(height: 16).padding(.horizontal, 2)
             }
@@ -132,6 +136,7 @@ struct TabStrip: View {
                             : panes.count > 1 ? "rectangle.split.2x1" : panes.first?.hostID == nil ? "apple.terminal" : "terminal",
                         selected: model.selection == .tab(tab.id),
                         status: panes.contains { $0.state == .running } ? .green : .red,
+                        badge: model.selection != .tab(tab.id) && panes.contains(where: \.hasActivity) ? "New output" : nil,
                         onClose: { model.closeTab(tab.id) }) {
                     model.selection = .tab(tab.id)
                 }
@@ -311,6 +316,11 @@ struct TerminalPane: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(Color(nsColor: NSColor(hex: theme.background)))
+            .overlay(alignment: .topTrailing) {
+                if session.hasActivity {
+                    Circle().fill(.blue).frame(width: 8, height: 8).padding(6).allowsHitTesting(false)
+                }
+            }
             .overlay {
                 if dimmed { Color.black.opacity(0.18).allowsHitTesting(false) }
             }

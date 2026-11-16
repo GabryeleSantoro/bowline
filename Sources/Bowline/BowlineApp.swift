@@ -76,6 +76,8 @@ struct BowlineCommands: Commands {
             Divider()
             Button("AI") { model.selection = .ai }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+            Button("Session Logs") { model.selection = .logs }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
             Button("Snippets") { model.showSnippets.toggle() }
                 .keyboardShortcut(".")
             Divider()
@@ -113,9 +115,11 @@ struct BowlineCommands: Commands {
             Button("Split Down") { model.splitCurrent(.vertical) }.keyboardShortcut("d", modifiers: [.command, .shift]).disabled(!inTab)
             Button("Select Next Pane") { model.focusAdjacentPane(1) }.keyboardShortcut("]").disabled(!inTab)
             Button("Select Previous Pane") { model.focusAdjacentPane(-1) }.keyboardShortcut("[").disabled(!inTab)
+            Button("Zoom Pane") { model.toggleZoom() }.keyboardShortcut(.return, modifiers: [.command, .shift]).disabled(!inTab)
             Toggle("Broadcast Input", isOn: Binding(get: { model.currentTabIndex.map { model.tabs[$0].broadcast } ?? false },
                                                     set: { _ in model.toggleBroadcast() }))
                 .keyboardShortcut("b").disabled(!inTab)
+            Button("Save Workspace…") { model.saveCurrentWorkspace() }.keyboardShortcut("s").disabled(!inTab)
             Divider()
             Button("Bigger") { model.zoom(1) }.keyboardShortcut("+")
             Button("Smaller") { model.zoom(-1) }.keyboardShortcut("-")

@@ -28,10 +28,29 @@ final class TerminalSession: Identifiable {
     }
     /// When an automatic reconnect is due; `nil` when none is scheduled.
     var reconnectAt: Date?
+    /// Output arrived while this pane wasn't the one being looked at (the status dot).
+    var hasActivity = false
     /// The AI command typed last, until it is known to be over. Here rather than on the chat's executor, so a new chat
     /// on this terminal won't type into a command an old one left running either.
     var aiRun: TerminalExecutor.Run?
 
+    /// Where a local shell starts (a restored workspace's saved cwd); `nil` = home.
+    @ObservationIgnored var startDirectory: String?
+    @ObservationIgnored private var logger: SessionLogger?
+    @ObservationIgnored private var osc7Directory: String?
+    /// A local shell's working directory: asked of the kernel (no shell cooperation needed), else its last OSC 7 report.
+    var cwd: String? {
+        guard case .local = kind else { return nil }
+        let pid = view.process.shellPid
+        var info = proc_vnodepathinfo()
+        if pid > 0, proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, Int32(MemoryLayout<proc_vnodepathinfo>.size)) > 0 {
+            let path = withUnsafePointer(to: info.pvi_cdir.vip_path) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) { String(cString: $0) }
+            }
+            if !path.isEmpty { return path }
+        }
+        return osc7Directory
+    }
     @ObservationIgnored let view: TermView
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var token: String?
@@ -52,8 +71,12 @@ final class TerminalSession: Identifiable {
         self.model = model
         view = TermView(frame: CGRect(x: 0, y: 0, width: 800, height: 500),
                         font: nil, options: TerminalOptions(scrollback: 10_000))
-        view.processDelegate = self
         let id = id
+        view.processDelegate = self
+        view.onData = { [weak self, weak model] bytes in
+            model?.noteOutput(id)
+            self?.logger?.output(bytes)
+        }
         view.onFocus = { [weak model] in model?.focus(id) }
         view.inputTargets = { [weak model] in model?.broadcastTargets(of: id) }
     }
@@ -62,11 +85,12 @@ final class TerminalSession: Identifiable {
         guard let model else { return }
         if started { view.feed(text: "\r\n\u{1B}[2m— reconnecting —\u{1B}[0m\r\n") }
         started = true
+        if logger == nil { logger = model.makeLogger(for: self) }
         reconnectAt = nil
         let base = Launch.baseEnvironment(ProcessInfo.processInfo.environment)
         switch kind {
         case let .local(shell):
-            launch(Launch.localShell(shell, base: base), directory: FileManager.default.homeDirectoryForCurrentUser.path)
+            launch(Launch.localShell(shell, base: base), directory: startDirectory ?? FileManager.default.homeDirectoryForCurrentUser.path)
         case let .serial(config):
             launch(Launch.bridge(model.executable, config.arguments, base: base), directory: nil)
         case let .host(connection, _) where connection.transport == .telnet:
@@ -137,6 +161,7 @@ final class TerminalSession: Identifiable {
 
     func terminate() {
         closed = true
+        logger?.close()
         if state == .running { view.terminate() }
         cleanup()
     }
@@ -154,6 +179,13 @@ final class TermView: LocalProcessTerminalView {
     /// Every pane in this pane's tab while it broadcasts, else `nil`.
     var inputTargets: (() -> [TermView]?)?
     var onFocus: (() -> Void)?
+    /// Called after each chunk of output is fed to the screen (status dots).
+    var onData: ((ArraySlice<UInt8>) -> Void)?
+
+    override func dataReceived(slice: ArraySlice<UInt8>) {
+        super.dataReceived(slice: slice)
+        onData?(slice)
+    }
     /// What `TerminalHost` last applied, so a SwiftUI update doesn't redo it (or undo an app's DECSCUSR cursor).
     var appliedTheme = ""
     var appliedCursor = ""
@@ -211,11 +243,15 @@ final class TermView: LocalProcessTerminalView {
 }
 
 extension TerminalSession: LocalProcessTerminalViewDelegate {
-    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
+    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) { logger?.resize(cols: newCols, rows: newRows) }
 
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}
 
-    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
+        // OSC 7 carries file://host/path; keep the path, and only for a local shell (remote cwd isn't restored).
+        guard case .local = kind, let directory, let url = URL(string: directory), url.isFileURL else { return }
+        osc7Directory = url.path
+    }
 
     func processTerminated(source: TerminalView, exitCode: Int32?) {
         state = .exited(exitCode)
