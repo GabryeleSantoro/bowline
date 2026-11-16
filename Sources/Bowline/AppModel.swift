@@ -95,7 +95,9 @@ final class AppModel {
     /// The optional command bar under the terminal (⌘;). Off by default.
     var showCommandBar = false
     var history = HistoryStore()
-    var gate = AutocompleteGate()
+    var gate = AutocompleteGate(disabledUntil: AppModel.storedDisabledUntil())
+    /// Text for the command bar to pick up (History tab, Paste into bar).
+    var barDraft: String?
 
     @ObservationIgnored let paths = RuntimePaths.standard
     @ObservationIgnored private var store: VaultStore?

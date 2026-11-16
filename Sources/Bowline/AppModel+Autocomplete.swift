@@ -38,4 +38,72 @@ extension AppModel {
         pane.view.send(txt: line + "\r")
         saveHistory()
     }
+
+    enum ShellKind { case zsh, bash }
+
+    private static let disabledUntilKey = "autocompleteDisabledUntil"
+
+    /// Only the expiry persists; the session flag deliberately does not.
+    static func storedDisabledUntil() -> Date? {
+        let t = UserDefaults.standard.double(forKey: disabledUntilKey)
+        return t > 0 ? Date(timeIntervalSince1970: t) : nil
+    }
+
+    /// `nil` = until quit; a duration = until then. Re-enable with `enableAutocomplete()`.
+    func disableAutocomplete(for duration: Duration?) {
+        guard let duration else { gate.sessionOff = true; return }
+        let c = duration.components
+        let until = Date.now.addingTimeInterval(TimeInterval(c.seconds) + TimeInterval(c.attoseconds) / 1e18)
+        gate.disabledUntil = until
+        UserDefaults.standard.set(until.timeIntervalSince1970, forKey: Self.disabledUntilKey)
+    }
+
+    func enableAutocomplete() {
+        gate = AutocompleteGate()
+        UserDefaults.standard.removeObject(forKey: Self.disabledUntilKey)
+    }
+
+    func saveAsSnippet(_ command: String) { upsert(Snippet(label: "", text: command)) }
+
+    /// Records the file's commands in the focused pane's scope, dated 1970 so real use outranks them.
+    /// Commands already in the scope are skipped (re-recording would demote them); never counted as bar usage.
+    @discardableResult
+    func importShellHistory(_ url: URL, kind: ShellKind) -> Int {
+        guard let pane = focusedPane, let data = try? Data(contentsOf: url) else { NSSound.beep(); return 0 }
+        let scope = scope(for: pane)
+        let existing = history.entries(scope: scope)
+        var seen = Set(existing.map(\.command))
+        let room = max(0, HistoryStore.cap - existing.count)
+        let parsed = kind == .zsh ? HistoryImport.zsh(data) : HistoryImport.bash(data)
+        // Parsed is oldest first: keep the newest that fit, so old commands never evict real use.
+        let fresh = Array(parsed.reversed().filter { seen.insert($0).inserted }.prefix(room).reversed())
+        for c in fresh { history.record(c, scope: scope, now: Date(timeIntervalSince1970: 0)) }
+        saveHistory()
+        return fresh.count
+    }
+
+    func pickAndImportHistory() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose a zsh or bash history file"
+        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
+        panel.showsHiddenFiles = true
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let kind: ShellKind
+        if url.lastPathComponent.contains("zsh") { kind = .zsh }
+        else if url.lastPathComponent.contains("bash") { kind = .bash }
+        else {
+            let a = NSAlert()
+            a.messageText = "Which shell wrote this file?"
+            a.addButton(withTitle: "zsh")
+            a.addButton(withTitle: "bash")
+            a.addButton(withTitle: "Cancel")
+            switch a.runModal() {
+            case .alertFirstButtonReturn: kind = .zsh
+            case .alertSecondButtonReturn: kind = .bash
+            default: return
+            }
+        }
+        importShellHistory(url, kind: kind)
+    }
 }

@@ -57,7 +57,8 @@ struct CommandBar: View {
         }
         .background(.bar)
         .onChange(of: text) { selected = 0 }
-        .onAppear { focused = true }
+        .onAppear { focused = true; takeDraft() }
+        .onChange(of: model.barDraft) { takeDraft() }
         // Polled: the alt-screen flag isn't observable.
         .task {
             while !Task.isCancelled {
@@ -66,5 +67,12 @@ struct CommandBar: View {
                 try? await Task.sleep(for: .milliseconds(300))
             }
         }
+    }
+
+    private func takeDraft() {
+        guard let d = model.barDraft else { return }
+        text = d
+        model.barDraft = nil
+        focused = true
     }
 }

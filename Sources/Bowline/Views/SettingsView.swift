@@ -51,6 +51,18 @@ struct SettingsView: View {
             } footer: {
                 Text("Hosts and groups can pick their own theme in their editor.").foregroundStyle(.secondary)
             }
+            Section {
+                Toggle("Autocomplete suggestions", isOn: Binding(get: { model.gate.isActive() },
+                                                                  set: { $0 ? model.enableAutocomplete() : model.disableAutocomplete(for: nil) }))
+                HStack {
+                    Button("Off for this session") { model.disableAutocomplete(for: nil) }
+                    Button("Off for a day") { model.disableAutocomplete(for: .seconds(86400)) }
+                }
+            } header: {
+                Text("Command bar")
+            } footer: {
+                Text("Suggestions in the command bar (Command-semicolon) come from your per-host history and snippets.").foregroundStyle(.secondary)
+            }
             aiSection
             Section {
                 let apps = OpenWithMemory.decode(openWithApps)
