@@ -19,3 +19,50 @@ final class SudoPromptTests: XCTestCase {
         XCTAssertFalse(SudoPrompt.isPrompt(""))
     }
 }
+
+final class SudoArmTests: XCTestCase {
+    private let pane = UUID()
+    private let t0 = Date(timeIntervalSince1970: 1000)
+
+    func testNeverArmedNeverShows() {
+        var a = SudoArm()
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: true, at: t0))
+    }
+
+    func testPromptShowsChip() {
+        var a = SudoArm()
+        a.arm(pane: pane, at: t0)
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: false, at: t0 + 1))
+        XCTAssertTrue(a.observe(pane: pane, promptVisible: true, at: t0 + 2))
+        XCTAssertTrue(a.observe(pane: pane, promptVisible: true, at: t0 + 30))
+    }
+
+    func testNoPromptWithin8sDisarms() {
+        var a = SudoArm()
+        a.arm(pane: pane, at: t0)
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: false, at: t0 + 8))
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: true, at: t0 + 9))
+    }
+
+    func testPromptSeenThenGoneDisarms() {
+        var a = SudoArm()
+        a.arm(pane: pane, at: t0)
+        XCTAssertTrue(a.observe(pane: pane, promptVisible: true, at: t0 + 2))
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: false, at: t0 + 3))
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: true, at: t0 + 4))
+    }
+
+    func testCapAt60s() {
+        var a = SudoArm()
+        a.arm(pane: pane, at: t0)
+        XCTAssertTrue(a.observe(pane: pane, promptVisible: true, at: t0 + 59))
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: true, at: t0 + 60))
+    }
+
+    func testOtherPaneDisarms() {
+        var a = SudoArm()
+        a.arm(pane: pane, at: t0)
+        XCTAssertFalse(a.observe(pane: UUID(), promptVisible: true, at: t0 + 1))
+        XCTAssertFalse(a.observe(pane: pane, promptVisible: true, at: t0 + 2))
+    }
+}

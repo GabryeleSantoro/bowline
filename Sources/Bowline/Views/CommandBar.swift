@@ -73,7 +73,7 @@ struct CommandBar: View {
                     }
                     .onKeyPress(.escape) {
                         if prompting { cancelPrompt(); return .handled }
-                        model.sudoArmed = nil
+                        model.sudoArm.disarm()
                         model.showCommandBar = false
                         if let p = model.focusedPane { p.view.window?.makeFirstResponder(p.view) }
                         return .handled
@@ -92,7 +92,7 @@ struct CommandBar: View {
             if !Task.isCancelled { paths = PathResult(text: line, list: list) }
         }
         .onAppear { focused = true; takeDraft() }
-        .onDisappear { model.sudoArmed = nil }
+        .onDisappear { model.sudoArm.disarm() }
         // At most once a second, and only does work while a bar-sent sudo is armed.
         .task {
             while !Task.isCancelled {
