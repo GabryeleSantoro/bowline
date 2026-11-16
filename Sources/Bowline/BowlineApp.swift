@@ -116,6 +116,7 @@ struct BowlineCommands: Commands {
             Toggle("Broadcast Input", isOn: Binding(get: { model.currentTabIndex.map { model.tabs[$0].broadcast } ?? false },
                                                     set: { _ in model.toggleBroadcast() }))
                 .keyboardShortcut("b").disabled(!inTab)
+            Button("Save Workspace…") { model.saveCurrentWorkspace() }.keyboardShortcut("s").disabled(!inTab)
             Divider()
             Button("Bigger") { model.zoom(1) }.keyboardShortcut("+")
             Button("Smaller") { model.zoom(-1) }.keyboardShortcut("-")

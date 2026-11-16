@@ -194,7 +194,7 @@ final class AppModel {
 
     // MARK: Sessions & tabs
 
-    private func makeSession(_ host: Host, verbose: Bool = false) -> TerminalSession {
+    func makeSession(_ host: Host, verbose: Bool = false) -> TerminalSession {
         TerminalSession(title: host.displayName, hostID: host.id,
                         kind: .host(vault.resolve(host), alias: SSHConfig.alias(for: host.id)), model: self, verbose: verbose)
     }
@@ -223,15 +223,19 @@ final class AppModel {
         openTab([localSession()])
     }
 
-    private func localSession() -> TerminalSession {
+    func localSession(directory: String? = nil) -> TerminalSession {
         let shell = UserDefaults.standard.string(forKey: "localShell").flatMap { $0.isEmpty ? nil : $0 }
             ?? ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
-        return TerminalSession(title: "Local", hostID: nil, kind: .local(shell: shell), model: self)
+        let session = TerminalSession(title: "Local", hostID: nil, kind: .local(shell: shell), model: self)
+        session.startDirectory = directory
+        return session
     }
 
-    private func openTab(_ new: [TerminalSession]) {
-        guard let layout = PaneLayout.grid(new.map(\.id)) else { return }
-        let tab = TerminalTab(layout: layout, focus: new[0].id)
+    /// Opens `new` as one tab: a grid unless `layout` (whose leaves are the sessions' ids) says otherwise.
+    func openTab(_ new: [TerminalSession], layout: PaneLayout? = nil, focus: Int = 0, name: String? = nil) {
+        guard let layout = layout ?? PaneLayout.grid(new.map(\.id)), new.indices.contains(focus) else { return }
+        var tab = TerminalTab(layout: layout, focus: new[focus].id)
+        tab.name = name
         sessions += new
         tabs.append(tab)
         selection = .tab(tab.id)

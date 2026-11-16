@@ -32,6 +32,10 @@ final class TerminalSession: Identifiable {
     /// on this terminal won't type into a command an old one left running either.
     var aiRun: TerminalExecutor.Run?
 
+    /// Where a local shell starts (a restored workspace's saved cwd); `nil` = home.
+    @ObservationIgnored var startDirectory: String?
+    /// The shell's last OSC 7 directory, if it reports one.
+    @ObservationIgnored var cwd: String?
     @ObservationIgnored let view: TermView
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var token: String?
@@ -66,7 +70,7 @@ final class TerminalSession: Identifiable {
         let base = Launch.baseEnvironment(ProcessInfo.processInfo.environment)
         switch kind {
         case let .local(shell):
-            launch(Launch.localShell(shell, base: base), directory: FileManager.default.homeDirectoryForCurrentUser.path)
+            launch(Launch.localShell(shell, base: base), directory: startDirectory ?? FileManager.default.homeDirectoryForCurrentUser.path)
         case let .serial(config):
             launch(Launch.bridge(model.executable, config.arguments, base: base), directory: nil)
         case let .host(connection, _) where connection.transport == .telnet:
@@ -215,7 +219,11 @@ extension TerminalSession: LocalProcessTerminalViewDelegate {
 
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}
 
-    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
+        // OSC 7 carries file://host/path; keep the path, and only for a local shell (remote cwd isn't restored).
+        guard case .local = kind, let directory, let url = URL(string: directory), url.isFileURL else { return }
+        cwd = url.path
+    }
 
     func processTerminated(source: TerminalView, exitCode: Int32?) {
         state = .exited(exitCode)

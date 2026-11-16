@@ -40,6 +40,11 @@ struct CommandPalette: View {
                 model.send(snippet, run: true)
             }
         }.filter(matches)
+        let workspaces = model.vault.workspaces.map { w in
+            Item(id: "workspace-\(w.id)", title: w.name, subtitle: "Workspace · \(w.panes.count) panes", icon: "square.grid.2x2") {
+                model.openWorkspace(w)
+            }
+        }.filter(matches)
         var actions = [
             Item(id: "local", title: "Local Terminal", icon: "apple.terminal") { model.openLocalTerminal() },
             Item(id: "sftp", title: "SFTP", icon: "folder") { model.selection = .sftp },
@@ -53,10 +58,11 @@ struct CommandPalette: View {
             actions += [
                 Item(id: "split-right", title: "Split Right", icon: "rectangle.split.2x1") { model.splitCurrent(.horizontal) },
                 Item(id: "split-down", title: "Split Down", icon: "rectangle.split.1x2") { model.splitCurrent(.vertical) },
+                Item(id: "save-workspace", title: "Save Workspace…", icon: "square.and.arrow.down") { model.saveCurrentWorkspace() },
                 Item(id: "broadcast", title: "Toggle Broadcast Input", icon: "dot.radiowaves.left.and.right") { model.toggleBroadcast() },
             ]
         }
-        return hosts + snippets + tabs + actions.filter(matches)
+        return hosts + workspaces + snippets + tabs + actions.filter(matches)
     }
 
     var body: some View {
