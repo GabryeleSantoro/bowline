@@ -217,7 +217,7 @@ public enum CommandPrompt {
 
 - [ ] **Step 1:** Fill notes in the M8 plan's format. Record: history is bar-only (shell-typed commands are invisible), path completion needs a live ControlMaster, Task 9 outcome.
 - [ ] **Step 2:** Run the spec's manual check list; tick items honestly (unrun = unticked).
-- [ ] **Step 3:** commit `docs: M9 notes and README status`; push. Merge `--no-ff` into main and tag `v0.9.0` ("M9 · Autocomplete") only after the manual check passes; then delete merged branch/worktree (per CLAUDE.md).
+- [ ] **Step 3:** commit `docs: M9 notes and README status`; push. Merge `--no-ff` into main and tag `v0.9.0` ("M9 · Autocomplete & AI") only after the manual check passes; then delete merged branch/worktree (per CLAUDE.md).
 
 ---
 
@@ -232,13 +232,13 @@ public enum CommandPrompt {
 ## What shipped
 - Command bar (Cmd+;) under a terminal pane. It sends the line into the pane's pty and suggests as you type: history, snippets, ssh/shell option hints and paths. It hides while the pane is on the alternate screen (`vim`). A line typed with a leading space is sent but kept out of history.
 - History store: sealed with the vault key in `history.sealed` beside the vault, one scope per host, capped at 5000 entries. Only bar-sent commands are recorded.
-- Shell history import (zsh and bash) from Settings. Imported entries sort below real use and never evict real entries at the cap.
+- Shell history import (zsh and bash) from the History panel's import button. Imported entries sort below real use and never evict real entries at the cap.
 - Save as snippet from a history row, and a History tab listing entries.
 - Disable autocomplete for the session or for a day (Settings toggle with expiry).
 - Path completion, local and remote. Remote goes over the existing ControlMaster only, never opens a new login.
 - Down arrow in the bar turns a plain-English request ("find files over 1GB") into an editable command via the AI client. It is never run automatically.
 - Snippet wand: describe a snippet, the model fills label and text.
-- Sudo password fill chip: when a pane shows a bare `Password:` prompt right after a `sudo` line sent from the bar, a chip offers to type the target host's saved password. It is armed for a limited window (60s), and the prompt must be first seen within 8s of arming. The chip disarms when the prompt is gone or never appeared.
+- Sudo password fill chip: when a pane's cursor line is a `[sudo] password for <user>:` or bare `Password:` prompt right after a `sudo` line sent from the bar, a chip offers to type the target host's saved password. It is armed for a limited window (60s), and the prompt must be first seen within 8s of arming. The chip disarms when the prompt is gone or never appeared.
 
 ## Departures and ceilings
 - History is bar-only: commands typed directly in the shell are invisible to it.
@@ -247,8 +247,11 @@ public enum CommandPrompt {
 - `{{name}}` snippet variables are not expanded by the app today (README: variables still to come). Wand output keeps them as inert text.
 - The OS/shell hint sent to the model is always nil, because no detected OS is stored.
 - A `withTools` flag was added to the chat request; the extra tools key still passes through when it is false.
-- Sudo fill matches a bare `Password:` line only, and only while armed. Other sudo forms do not arm (leading space, `sudoedit`, `FOO=1 sudo`, pipelines). It fills only the target host's password, not jump hops, and the chip does not say whose password it is.
+- Sudo fill matches only a cursor line that is exactly `[sudo] password for <user>:` or `Password:` (English only), and only while armed. Other sudo forms do not arm (leading space, `sudoedit`, `FOO=1 sudo`, pipelines). It fills only the target host's password, not jump hops, and the chip does not say whose password it is.
 - Task 9 (sudo fill) is droppable per the spec. It shipped, but its real-host check is below and must pass.
+- Remote path suggestions are printable ASCII only. Sessions run with `-F` and no `SendEnv`, so the remote shell uses the server's default locale, and on a non-UTF-8 (C/POSIX) remote readline's convert-meta turns high-bit bytes into editing commands: U+0145 (C5 85) becomes M-E then M-C-e (shell-expand-line), which strips the backslash escapes before Enter runs the line. Non-ASCII remote names are therefore not offered; local names (this Mac's UTF-8 shell) still are. Bracketed paste as the default was rejected. Text the user or the AI puts in the bar is not filtered this way (only control and format characters are dropped from every bar line).
+- Windows OpenSSH with cmd.exe as the default shell is out of scope: cmd.exe ignores the probe's POSIX quoting, so the typed directory text (the user's own, never a listed name) is not inert there.
+- Sudo seen-then-gone has no row identity: a `Password:` prompt that was seen, vanished and reappeared cannot be told apart from the original. Narrow, same class as the accepted 8s window.
 
 ## Deferred minors
 - T1 history store: no schema version; empty scope arrays remain after remove.
@@ -261,30 +264,34 @@ public enum CommandPrompt {
 - T8 wand: fence stripping drops any ``` line in the body; a whole-reply fence breaks LABEL parsing; explicit label is uncapped; Generate overwrites a typed label/text without warning; Return in the request field may trigger the default Save (unverified).
 - T9 sudo: arming rule untested inline in the app; chip does not show whose password and no username compare; narrow race when the user also types the password; a prompt wrapped on a narrow pane is missed; check and use read the pane separately.
 
-## Open for final review
-- Non-UTF-8 remote locale: readline convert-meta turns high-bit bytes in remote names into ESC+key editing commands (for example U+0145 becomes shell-expand-line, which removes backslash escapes). Options: suggest only printable-ASCII remote names, or send bar lines as bracketed paste. Related: a Windows OpenSSH host with cmd.exe as the default shell (typed directory text only).
-- Sudo seen-then-gone has no row identity: a `Password:` prompt that was seen, vanished and reappeared cannot be told apart from the original. Narrow, same class as the accepted 8s window.
-
 ## Manual check (merge-blocking for the v0.9.0 tag; NOT YET RUN)
 None of these have been run by any agent. Tasks 4 to 9 were reviewed from code and unit tests only. v0.9.0 must not be tagged until they pass, or the sudo fill is dropped per the spec.
 
 Spec items:
 - [ ] Bar sends a command into a local pane and into an ssh pane; both appear in history; relaunch keeps them.
-- [ ] Import zsh history (Settings); suggestions show it.
+- [ ] Import zsh history (History panel's import button); suggestions show it.
 - [ ] `vim` (alt screen) hides the bar; leaving vim brings it back.
 - [ ] Down arrow with "find files over 1GB" gives an editable command and does not run it.
 - [ ] Disable for a day: no suggestions; re-enable works.
 
 Bar behavior:
 - [ ] Tab and Esc are handled in the bar's text field.
-- [ ] Focus returns to the terminal after the bar closes or sends.
+- [ ] Focus returns to the terminal after the bar sends, after Esc, and after ⌘; hides it.
 - [ ] A line with a leading space is sent but not recorded.
 - [ ] Save as snippet and the History tab work.
+- [ ] The terminal does not resize while typing in the bar (suggestion rows are an overlay).
+- [ ] Clicking a suggestion row drawn over the terminal accepts it; clicks on the terminal outside the rows still reach it.
+- [ ] After a bar-sent `sudo` on a key-auth host, focus lands in the pane, not the bar.
+- [ ] `vim` and `git log` sent from the bar accept keys right away.
+- [ ] ⌘; shows and hides the bar and focus returns to the pane on hide.
+- [ ] ⌘; does not collide with a system Edit-menu shortcut.
+- [ ] The bar's `focused = true` wins over `TerminalHost.updateNSView`'s focus grab when the bar appears.
 
 Path completion (ssh pane with a live ControlMaster):
 - [ ] `ls /etc/ho` suggests `/etc/hosts`-style paths.
 - [ ] A hostile dir name such as `a b'$(touch x)` is listed inertly: no `x` file is created on the host.
 - [ ] With no ControlMaster, no suggestions appear and no password prompt shows.
+- [ ] A hostile remote name like `$(touch x)Ņ` on a `LANG=C` bash host creates nothing and is not even offered.
 
 AI:
 - [ ] Snippet wand with a real API key fills label and text.
