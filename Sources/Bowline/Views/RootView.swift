@@ -39,6 +39,8 @@ struct RootView: View {
         .sheet(item: Binding(get: { model.prompts.first }, set: { _ in })) { PromptSheet(prompt: $0) }
         .sheet(item: $model.hostDraft) { HostEditor(draft: $0) }
         .sheet(item: $model.groupDraft) { GroupEditor(draft: $0) }
+        .sheet(item: $model.snippetDraft) { SnippetEditor(draft: $0) }
+        .inspector(isPresented: $model.showSnippets) { SnippetsPanel() }
         .sheet(isPresented: $model.showSerial) { SerialSheet(last: model.lastSerial) }
         .alert("Error", isPresented: Binding(get: { model.saveError != nil }, set: { if !$0 { model.saveError = nil } })) {
             Button("OK") {}

@@ -71,6 +71,8 @@ final class AppModel {
     var prompts: [PendingPrompt] = []
     var hostDraft: HostDraft?
     var groupDraft: GroupDraft?
+    var snippetDraft: SnippetDraft?
+    var showSnippets = false
     var showSerial = false
     /// The serial settings last connected with, so the sheet reopens with them.
     var lastSerial: SerialConfig?
