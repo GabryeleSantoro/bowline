@@ -33,6 +33,7 @@ struct RootView: View {
                     }
                 }
             }
+            if model.showCommandBar, case .tab = model.selection { CommandBar() }
         }
         .ignoresSafeArea(edges: .top)
         .overlay { if let scope = model.palette { CommandPalette(scope: scope) } }
