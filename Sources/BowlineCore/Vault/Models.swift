@@ -156,9 +156,11 @@ public struct VaultData: Codable, Equatable, Sendable {
     public var keys: [SSHKey]
     public var identities: [Identity]
     public var forwards: [PortForward]
+    public var ai: AISettings?
 
     public init(version: Int = 1, hosts: [Host] = [], groups: [HostGroup] = [],
-                keys: [SSHKey] = [], identities: [Identity] = [], forwards: [PortForward] = []) {
+                keys: [SSHKey] = [], identities: [Identity] = [], forwards: [PortForward] = [], ai: AISettings? = nil) {
+        self.ai = ai
         self.version = version
         self.hosts = hosts
         self.groups = groups
@@ -176,6 +178,7 @@ public struct VaultData: Codable, Equatable, Sendable {
         keys = try c.decodeIfPresent([SSHKey].self, forKey: .keys) ?? []
         identities = try c.decodeIfPresent([Identity].self, forKey: .identities) ?? []
         forwards = try c.decodeIfPresent([PortForward].self, forKey: .forwards) ?? []
+        ai = try c.decodeIfPresent(AISettings.self, forKey: .ai)
     }
 }
 

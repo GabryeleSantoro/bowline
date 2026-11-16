@@ -25,6 +25,7 @@ struct RootView: View {
                     }
                 }
                 content(for: .sftp) { SFTPView() }
+                content(for: .ai) { AIView() }
                 ForEach(model.tabs) { tab in
                     content(for: .tab(tab.id)) {
                         PaneTree(layout: tab.layout, tab: tab, tabActive: model.selection == .tab(tab.id) && model.palette == nil)
@@ -82,6 +83,10 @@ struct TabStrip: View {
             }
             TabItem(title: "SFTP", icon: "folder", selected: model.selection == .sftp) {
                 model.selection = .sftp
+            }
+            TabItem(title: "AI", icon: "sparkles", selected: model.selection == .ai,
+                    badge: model.ai.pendingApproval != nil && model.selection != .ai ? "AI is waiting for approval" : nil) {
+                model.selection = .ai
             }
             if !model.tabs.isEmpty {
                 Divider().frame(height: 16).padding(.horizontal, 2)
@@ -184,6 +189,8 @@ private struct TabItem: View {
     let icon: String
     let selected: Bool
     var status: SwiftUI.Color?
+    /// An orange dot asking for attention, with this as its tooltip and accessibility label.
+    var badge: String?
     var onClose: (() -> Void)?
     let onSelect: () -> Void
     @State private var hovering = false
@@ -196,6 +203,12 @@ private struct TabItem: View {
             Text(title)
                 .lineLimit(1)
                 .truncationMode(.middle)
+            if let badge {
+                Circle().fill(.orange).frame(width: 6, height: 6)
+                    .help(badge)
+                    .accessibilityElement()
+                    .accessibilityLabel(badge)
+            }
             if let onClose {
                 Spacer(minLength: 0)
                 // The status dot turns into a close button on hover (keeps the tab width stable).

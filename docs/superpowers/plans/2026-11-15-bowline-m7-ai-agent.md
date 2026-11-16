@@ -195,3 +195,47 @@
 - [ ] **Step 2: Run** `swift test` → all pass.
 - [ ] **Step 3: Commit** `docs: M7 AI agent notes and README`
 - [ ] **Step 4:** On merge into main (after the user's go-ahead), tag `v0.7.0`, push tags, delete the merged branch and worktree (see memory `tag-milestone-on-merge`).
+
+## Notes
+
+### What shipped
+
+- AI tab (⇧⌘I) beside Vault and SFTP, with settings and a shortcut.
+- One OpenAI-compatible client with presets OpenRouter, Ollama, LM Studio and Custom. Plain http is allowed only for localhost, 127.0.0.1 and ::1.
+- The API key is stored only in the sealed vault. It is cleared automatically when the preset or the base URL host changes.
+- Modes: **Ask** (default, every command needs approval); **Safe** (a read-only allowlist runs automatically, everything else asks; tabs, control characters and newlines are rejected); **Full access** (no approval).
+- Full access confirmation names the target, "Full access on <title> (tab n[, pane m])", and asks again when the target changes. There is no hard-deny list, by design.
+- The target session is locked per chat.
+- Commands are typed into the real terminal pane inside an `eval '...'` wrapper with a random nonce marker, after a space, Ctrl-E and Ctrl-U that clear text left at the prompt (Ctrl-E because bash's Ctrl-U kills only text left of the cursor; the space so bash doesn't ring the bell on an empty line; checked in a pty against bash, bash -o vi, zsh, zsh vi mode and dash). Output is read back from the terminal, only text after the real start marker. That marker's `printf` first erases the screen below the cursor (ESC[J), so tails of older rows below the prompt can't reach the model.
+- Stop sends Ctrl-C only while an AI command is in flight. Commands are never typed while the alt screen is up; Stop's Ctrl-C is still sent.
+- A command that can't be typed (a previous one still pending, the alt screen up) ends the turn with an error that tells the user and the model why.
+- A command that times out keeps the terminal "busy" until its marker appears or the user presses Release. On zsh a Ctrl-C'd command never prints the marker, so one Release click is needed.
+
+### Deviations from the plan
+
+- A timeout pauses the loop (spec §10).
+- `ChatItem` is a struct with `id` and `kind`.
+- `ShellPolicy` is stricter than planned: tabs and control characters are rejected, and `find`, `date` and `uname` have their own allowlists.
+- The wrapper uses `eval`, so `#`, a trailing `&` or `;`, and quotes cannot hang the shell.
+- The Settings scene gets the app model environment.
+
+### Known limitations
+
+- If the user's own non-full-screen program (a REPL, a `read` prompt) is in the foreground, AI typing goes to that program's stdin and cannot be detected. Local panes could use a foreground-process check; not done.
+- In SSH, mosh, telnet and serial panes the shell cannot be inspected, so an `ssh` into a nested shell is invisible.
+- Only bash, zsh and sh are supported. fish is not: the wrapper uses `$?`, which fish rejects.
+- The line kill assumes emacs-style keys or a tty line kill: a shell left in vi command mode, or a program that rebinds Ctrl-E or Ctrl-U, may keep text the user left at the prompt.
+- The start marker erases the screen below the cursor (ESC[J): anything shown below the prompt is wiped when a command runs.
+- Text the user types in the pane while an AI command runs is echoed and captured as output. Spec §5 ("the user's own typing ... is not captured") can't be honoured by reading the terminal buffer.
+- `tmux` and other full-screen programs are not supported.
+- Safe mode lets the model read any file; the output goes to the provider.
+- Safe mode classifies the command text only: the user's aliases, functions or PATH can make an allowlisted name do anything.
+- bash prints job-control noise for `cmd &`.
+- The system prompt avoids mentioning macOS-only behaviour.
+- Chat history is in memory only.
+
+### Manual verification (GUI)
+
+The manual checklist was not executed by the implementers.
+
+**Merge-blocking:** pressing Return in the Full-access alert must Cancel, not confirm. Verify this before merging.

@@ -14,6 +14,9 @@ let package = Package(
             name: "Bowline",
             dependencies: ["BowlineCore", .product(name: "SwiftTerm", package: "SwiftTerm")]
         ),
-        .testTarget(name: "BowlineCoreTests", dependencies: ["BowlineCore"]),
+        .testTarget(
+            name: "BowlineCoreTests",
+            dependencies: ["BowlineCore", .product(name: "SwiftTerm", package: "SwiftTerm")]  // a real emulator for CommandWrap
+        ),
     ]
 )
