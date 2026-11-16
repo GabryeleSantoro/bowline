@@ -168,7 +168,6 @@ struct TabStrip: View {
 
     private var newTabMenu: some View {
         Menu {
-            Button("Quick Connect…") { model.showVault(focusSearch: true) }
             Button("Local Terminal") { model.openLocalTerminal() }
             if !model.vault.hosts.isEmpty {
                 Section("Hosts") {
