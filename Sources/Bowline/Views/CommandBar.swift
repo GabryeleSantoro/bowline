@@ -37,8 +37,7 @@ struct CommandBar: View {
                     .padding(8)
                     .focused($focused)
                     .onSubmit {
-                        let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !line.isEmpty else { return }
+                        guard let line = HistoryStore.sendable(text) else { return }
                         model.sendFromBar(line)
                         text = ""
                     }

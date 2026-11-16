@@ -32,6 +32,13 @@ public struct HistoryStore: Codable, Equatable, Sendable {
         byScope[scope] = list
     }
 
+    /// What the command bar types: trailing whitespace stripped, leading space kept (it keeps a line out of history). Blank → nil.
+    public static func sendable(_ input: String) -> String? {
+        var line = input
+        while let last = line.last, last.isWhitespace { line.removeLast() }
+        return line.isEmpty ? nil : line
+    }
+
     public func entries(scope: String) -> [HistoryEntry] {
         Array((byScope[scope] ?? []).reversed())
     }

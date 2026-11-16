@@ -31,7 +31,8 @@ extension AppModel {
     func scope(for session: TerminalSession) -> String { session.hostID?.uuidString ?? "local" }
 
     /// Types the line into the focused pane and remembers it.
-    func sendFromBar(_ line: String) {
+    func sendFromBar(_ input: String) {
+        guard let line = HistoryStore.sendable(input) else { return }
         guard let pane = focusedPane else { return NSSound.beep() }
         history.record(line, scope: scope(for: pane))
         pane.view.send(txt: line + "\r")

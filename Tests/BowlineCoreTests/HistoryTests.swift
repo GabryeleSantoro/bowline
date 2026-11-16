@@ -68,4 +68,12 @@ final class HistoryTests: XCTestCase {
             XCTAssertEqual($0 as? VaultError, .corrupt)
         }
     }
+
+    func testSendableKeepsLeadingSpaceAndIsNotRecorded() {
+        XCTAssertEqual(HistoryStore.sendable(" secret  \n"), " secret")
+        XCTAssertNil(HistoryStore.sendable("  \n"))
+        var h = HistoryStore()
+        h.record(HistoryStore.sendable(" secret")!, scope: "a")
+        XCTAssertTrue(h.entries(scope: "a").isEmpty)
+    }
 }
