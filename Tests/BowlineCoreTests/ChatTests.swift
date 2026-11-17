@@ -189,6 +189,13 @@ private func decodeBody(_ messages: [ChatMessage]) throws -> [String: Any] {
     return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
 }
 
+@Test func requestBodyWithoutToolsOmitsThem() throws {
+    let data = ChatRequest.body(model: "m", messages: [ChatMessage(role: .user, content: "hi")], withTools: false)
+    let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(json["tools"] == nil)
+    #expect(json["stream"] as? Bool == true)
+}
+
 @Test func requestBodyContainsToolAndStream() throws {
     let json = try decodeBody([ChatMessage(role: .user, content: "hi")])
     #expect(json["stream"] as? Bool == true)

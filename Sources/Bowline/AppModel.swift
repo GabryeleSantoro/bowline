@@ -92,6 +92,14 @@ final class AppModel {
     /// Started port-forwarding rules, by rule id.
     var forwardRuns: [UUID: ForwardRun] = [:]
     let ai = AIChat()
+    /// The optional command bar under the terminal (⌘;). Off by default. Hiding it (⌘;, Esc) gives the pane focus back.
+    var showCommandBar = false { didSet { if oldValue, !showCommandBar { focusTerminal() } } }
+    /// Pane and time of the last bar-sent `sudo` command: the only time the fill chip may show. Holds no secret.
+    var sudoArm = SudoArm()
+    var history = HistoryStore()
+    var gate = AutocompleteGate(disabledUntil: AppModel.storedDisabledUntil())
+    /// Text for the command bar to pick up (History tab, Paste into bar).
+    var barDraft: String?
 
     @ObservationIgnored let paths = RuntimePaths.standard
     @ObservationIgnored private var store: VaultStore?
@@ -109,6 +117,7 @@ final class AppModel {
             try paths.prepare()
             let key = try Keychain.vaultKey()
             logKey = key
+            loadHistory(key: key)
             let store = VaultStore(fileURL: paths.vault, backupURL: paths.vaultBackup, key: key)
             vault = try store.load()
             self.store = store // set last: a failed load leaves `store` nil, so nothing ever overwrites the file

@@ -217,7 +217,7 @@ public enum CommandPrompt {
 
 - [ ] **Step 1:** Fill notes in the M8 plan's format. Record: history is bar-only (shell-typed commands are invisible), path completion needs a live ControlMaster, Task 9 outcome.
 - [ ] **Step 2:** Run the spec's manual check list; tick items honestly (unrun = unticked).
-- [ ] **Step 3:** commit `docs: M9 notes and README status`; push. Merge `--no-ff` into main and tag `v0.9.0` ("M9 · Autocomplete") only after the manual check passes; then delete merged branch/worktree (per CLAUDE.md).
+- [ ] **Step 3:** commit `docs: M9 notes and README status`; push. Merge `--no-ff` into main and tag `v0.9.0` ("M9 · Autocomplete & AI") only after the manual check passes; then delete merged branch/worktree (per CLAUDE.md).
 
 ---
 
@@ -226,3 +226,79 @@ public enum CommandPrompt {
 - Spec coverage: bar (4), history + import + save-as-snippet + disable toggle (1,2,5), snippets/options suggestions (3), paths (6), ↓ AI (7), wand (8), password fill (9), alt-screen hide (4), docs/tag (10).
 - Types consistent: `scope: String` used in Tasks 1, 4, 5; `Suggestion.Source.path` produced in 6 and declared in 3.
 - Ceilings to state in the notes: shell-typed commands aren't in history; no fish; path probe needs a live master.
+
+---
+
+## What shipped
+- Command bar (Cmd+;) under a terminal pane. It sends the line into the pane's pty and suggests as you type: history, snippets, ssh/shell option hints and paths. It hides while the pane is on the alternate screen (`vim`). A line typed with a leading space is sent but kept out of history.
+- History store: sealed with the vault key in `history.sealed` beside the vault, one scope per host, capped at 5000 entries. Only bar-sent commands are recorded.
+- Shell history import (zsh and bash) from the History panel's import button. Imported entries sort below real use and never evict real entries at the cap.
+- Save as snippet from a history row, and a History tab listing entries.
+- Disable autocomplete for the session or for a day (Settings toggle with expiry).
+- Path completion, local and remote. Remote goes over the existing ControlMaster only, never opens a new login.
+- Down arrow in the bar turns a plain-English request ("find files over 1GB") into an editable command via the AI client. It is never run automatically.
+- Snippet wand: describe a snippet, the model fills label and text.
+- Sudo password fill chip: when a pane's cursor line is a `[sudo] password for <user>:` or bare `Password:` prompt right after a `sudo` line sent from the bar, a chip offers to type the target host's saved password. It is armed for a limited window (60s), and the prompt must be first seen within 8s of arming. The chip disarms when the prompt is gone or never appeared.
+
+## Departures and ceilings
+- History is bar-only: commands typed directly in the shell are invisible to it.
+- bash/zsh/sh only, no fish (same as the AI agent).
+- Path probe needs a live ControlMaster for that host (no master, no suggestions, and no password prompt). Only absolute or `~/` directories; names with spaces or backslashes in the typed directory are rejected. Control bytes in remote names are dropped. The probe pins the ControlPath and uses `ProxyCommand=/usr/bin/false`, so it fails closed instead of logging in again.
+- `{{name}}` snippet variables are not expanded by the app today (README: variables still to come). Wand output keeps them as inert text.
+- The OS/shell hint sent to the model is always nil, because no detected OS is stored.
+- A `withTools` flag was added to the chat request; the extra tools key still passes through when it is false.
+- Sudo fill matches only a cursor line that is exactly `[sudo] password for <user>:` or `Password:` (English only), and only while armed. Other sudo forms do not arm (leading space, `sudoedit`, `FOO=1 sudo`, pipelines). It fills only the target host's password, not jump hops, and the chip does not say whose password it is.
+- Task 9 (sudo fill) is droppable per the spec. It shipped, but its real-host check is below and must pass.
+- Remote path suggestions are printable ASCII only. Sessions run with `-F` and no `SendEnv`, so the remote shell uses the server's default locale, and on a non-UTF-8 (C/POSIX) remote readline's convert-meta turns high-bit bytes into editing commands: U+0145 (C5 85) becomes M-E then M-C-e (shell-expand-line), which strips the backslash escapes before Enter runs the line. Non-ASCII remote names are therefore not offered; local names (this Mac's UTF-8 shell) still are. Bracketed paste as the default was rejected. Text the user or the AI puts in the bar is not filtered this way (only control and format characters are dropped from every bar line).
+- Windows OpenSSH with cmd.exe as the default shell is out of scope: cmd.exe ignores the probe's POSIX quoting, so the typed directory text (the user's own, never a listed name) is not inert there.
+- Sudo seen-then-gone has no row identity: a `Password:` prompt that was seen, vanished and reappeared cannot be told apart from the original. Narrow, same class as the accepted 8s window.
+
+## Deferred minors
+- T1 history store: no schema version; empty scope arrays remain after remove.
+- T2 import: CRLF input not split; per-line regex compile; zsh metafied non-ASCII garbled.
+- T3 engine: no cross-source dedupe; `Suggestion.id` not unique within a source; unstable sort tie. The app layer works around duplicate ids and whitespace-only input.
+- T4 bar: history save runs on the main actor and the file is briefly 0644 before chmod; unreadable history file is treated as empty and then overwritten; save silently returns when `logKey` is nil (it reuses the log key); TextField not refocused after the alt screen flips back; Tab is always handled and a row tap does not set the selection.
+- T5 import/UI: import count is overstated (leading-space lines skipped) and runs on the main thread; Save as snippet has an empty label, no duplicate check and no feedback; stale expiry UserDefaults key never cleared; "off" wording is session; import always lands in the focused pane's scope; a second import can tie with or outrank the first (cosmetic).
+- T6 paths: escaped names do not round-trip and spaces are not tokenised; worst case about 4s, not 2s; cancellation does not kill ssh and there is no in-flight dedupe; failures not cached; `contentsOfDirectory` on the main actor; cache never pruned and relative dirs keyed without cwd; results keyed by text, not pane; `ForwardAgent=no` omitted; a ControlPath containing a space breaks the `-o` arg (fails closed); 3 ssh calls per uncached probe and `-G` not cached; CRLF in a name hides the next; dead `control != none` check.
+- T7 text-to-command: stale generating task can clear a newer handle; `clean()` may return a prose line if the model ignores the instruction, truncates multi-line to line 1, and mishandles a single-line fence; no in-progress indicator; `takeDraft` can overwrite the description while prompting; test gaps (generate error path, nil OS).
+- T8 wand: fence stripping drops any ``` line in the body; a whole-reply fence breaks LABEL parsing; explicit label is uncapped; Generate overwrites a typed label/text without warning; Return in the request field may trigger the default Save (unverified).
+- T9 sudo: arming rule untested inline in the app; chip does not show whose password and no username compare; narrow race when the user also types the password; a prompt wrapped on a narrow pane is missed; check and use read the pane separately.
+
+## Manual check (merge-blocking for the v0.9.0 tag; NOT YET RUN)
+None of these have been run by any agent. Tasks 4 to 9 were reviewed from code and unit tests only. v0.9.0 must not be tagged until they pass, or the sudo fill is dropped per the spec.
+
+Spec items:
+- [ ] Bar sends a command into a local pane and into an ssh pane; both appear in history; relaunch keeps them.
+- [ ] Import zsh history (History panel's import button); suggestions show it.
+- [ ] `vim` (alt screen) hides the bar; leaving vim brings it back.
+- [ ] Down arrow with "find files over 1GB" gives an editable command and does not run it.
+- [ ] Disable for a day: no suggestions; re-enable works.
+
+Bar behavior:
+- [ ] Tab and Esc are handled in the bar's text field.
+- [ ] Focus returns to the terminal after the bar sends, after Esc, and after ⌘; hides it.
+- [ ] A line with a leading space is sent but not recorded.
+- [ ] Save as snippet and the History tab work.
+- [ ] The terminal does not resize while typing in the bar (suggestion rows are an overlay).
+- [ ] Clicking a suggestion row drawn over the terminal accepts it; clicks on the terminal outside the rows still reach it.
+- [ ] After a bar-sent `sudo` on a key-auth host, focus lands in the pane, not the bar.
+- [ ] `vim` and `git log` sent from the bar accept keys right away.
+- [ ] ⌘; shows and hides the bar and focus returns to the pane on hide.
+- [ ] ⌘; does not collide with a system Edit-menu shortcut.
+- [ ] The bar's `focused = true` wins over `TerminalHost.updateNSView`'s focus grab when the bar appears.
+
+Path completion (ssh pane with a live ControlMaster):
+- [ ] `ls /etc/ho` suggests `/etc/hosts`-style paths.
+- [ ] A hostile dir name such as `a b'$(touch x)` is listed inertly: no `x` file is created on the host.
+- [ ] With no ControlMaster, no suggestions appear and no password prompt shows.
+- [ ] A hostile remote name like `$(touch x)Ņ` on a `LANG=C` bash host creates nothing and is not even offered.
+
+AI:
+- [ ] Snippet wand with a real API key fills label and text.
+- [ ] Return in the wand request field does not trigger Save.
+
+Sudo fill (real host with a saved password):
+- [ ] A real `sudo` prompt sent from the bar shows the chip, and it fills correctly.
+- [ ] `echo "Password:"` shows no chip.
+- [ ] `printf 'Password:'; sleep 30` shows no chip.
+- [ ] Esc, closing the pane and the alt screen leave no chip behind.

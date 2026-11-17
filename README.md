@@ -152,7 +152,7 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 | ✅ | **M6 · Port forwarding** | Local, remote and dynamic rules with auto-start |
 | ✅ | **M7 · AI agent & snippets** | AI tab with an agent that runs commands in your terminal panes (done). Snippet packages, multi-host runs and variables are still to come |
 | ✅ | **M8 · Workspaces & logs** | Workspace templates and restore, activity dots, zoom pane, opt-in encrypted session logs with replay, search and bookmarks (GUI check pending) |
-| | M9 · Autocomplete | Command bar, history |
+| | **M9 · Autocomplete & AI** | Command bar (⌘;) with history, snippet, option and path suggestions, AI text-to-command, snippet wand, sudo password fill (GUI check pending) |
 | | M10 · Import/export | `~/.ssh`, CSV, PuTTY, MobaXterm, SecureCRT |
 | | M11 · Security | App lock, Secure Enclave keys, FIDO2 |
 | | M12 · Sync & vaults | Multiple vaults, end-to-end encrypted folder sync |
@@ -171,6 +171,7 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 - [M5 notes](docs/superpowers/plans/2026-11-10-bowline-m5-sftp.md): what SFTP shipped, what it skipped, and a manual checklist
 - [M6 notes](docs/superpowers/plans/2026-11-12-bowline-m6-forwarding.md): what Port forwarding shipped, where it departs from the spec, and a manual checklist
 - [M8 notes](docs/superpowers/plans/2026-11-16-bowline-m8-workspaces-logs.md): what workspaces and logs shipped, ceilings, and the manual check
+- [M9 notes](docs/superpowers/plans/2026-11-16-bowline-m9-command-bar.md): what the command bar shipped, ceilings, deferred minors, and the manual check
 - [M7 notes](docs/superpowers/plans/2026-11-15-bowline-m7-ai-agent.md): what the AI agent shipped, where it departs from the plan, known limitations, and a merge-blocking manual check
 
 <sub>Bowline is an independent project and is not affiliated with or endorsed by Termius.</sub>
