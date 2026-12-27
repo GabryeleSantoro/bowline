@@ -372,6 +372,9 @@ private struct TerminalHost: NSViewRepresentable {
     @AppStorage("cursorBlink") private var cursorBlink = true
     @AppStorage("optionAsMeta") private var optionAsMeta = false
 
+    final class Coordinator { var wasActive = false }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeNSView(context: Context) -> NSView {
         let container = NSView()
         view.frame = container.bounds
@@ -401,7 +404,10 @@ private struct TerminalHost: NSViewRepresentable {
             view.appliedCursor = cursor
         }
         view.optionAsMetaKey = optionAsMeta
-        if isActive {
+        // Only when the pane becomes active: an ordinary update (theme, font, title) must not take the keyboard from the
+        // command bar or an AI command being edited.
+        defer { context.coordinator.wasActive = isActive }
+        if isActive, !context.coordinator.wasActive {
             DispatchQueue.main.async {
                 // Leave focus alone when it's already inside this terminal (e.g. in its find bar).
                 guard let window = view.window, !((window.firstResponder as? NSView)?.isDescendant(of: view) ?? false) else { return }
