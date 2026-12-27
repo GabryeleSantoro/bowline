@@ -34,7 +34,7 @@ Key design points (need several files to see):
 - **Same binary, other modes.** `Bowline --telnet` / `--serial` run as relays inside a session PTY; askpass mode likewise. Check `Entry.swift` before changing startup.
 - **Vault** is ChaChaPoly-sealed JSON (`vault.sealed` + `.bak`), key in Keychain. Holds hosts, groups, keys, identities, passwords, forward rules, AI API key. Settings inherit down the group tree via the resolver.
 - **Private ssh-agent** per app run; ssh sees only public keys.
-- **AI agent (M7).** `BowlineCore/AI`: `AgentLoop`, `Chat`, `AISettings`, `ShellPolicy` (Ask/Safe/Full), `CommandWrap` (wraps commands with markers so output/exit code can be read back from the terminal). `Bowline/AI`: `TerminalExecutor` types into a real pane; `URLSessionChatClient` talks OpenAI-compatible APIs. Supports bash/zsh/sh only, not fish. Full access has no deny list by design.
+- **AI agent (M7).** `BowlineCore/AI`: `AIChat` (one chat's state and rules; each `TerminalSession` owns one), `AgentLoop`, `Chat`, `AISettings`, `ShellPolicy` (Ask/Safe/Full), `CommandWrap` (wraps commands with markers so output/exit code can be read back from the terminal). UI: `AIChatCard` floats over the pane, `AIBar` is the command bar's AI mode. `Bowline/AI`: `TerminalExecutor` types into a real pane; `URLSessionChatClient` talks OpenAI-compatible APIs. Supports bash/zsh/sh only, not fish. Full access has no deny list by design.
 - Runtime state under `~/.bowline/run/` (sockets, per-session configs); persisted state under `~/Library/Application Support/Bowline/`.
 
 ## Workflow
