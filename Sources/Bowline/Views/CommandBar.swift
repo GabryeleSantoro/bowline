@@ -20,10 +20,12 @@ struct CommandBar: View {
     @State private var promptError: String?
     @State private var selection: TextSelection?
 
+    private var ai: Bool { model.barMode == .ai }
+
     private var suggestions: [Suggestion] {
         // Leading only: a trailing space is what asks for `<cmd> ` options. Whitespace-only input stays empty.
         let input = String(text.drop(while: \.isWhitespace))
-        guard model.gate.isActive(), let pane = model.focusedPane, !input.isEmpty, !prompting else { return [] }
+        guard !ai, model.gate.isActive(), let pane = model.focusedPane, !input.isEmpty, !prompting else { return [] }
         let base = SuggestionEngine.suggest(for: input, history: model.history.entries(scope: model.scope(for: pane)), snippets: model.vault.snippets)
         return base + (paths.text == text ? paths.list : [])
     }
@@ -31,40 +33,30 @@ struct CommandBar: View {
     var body: some View {
         let list = suggestions
         VStack(spacing: 0) {
-            if !altScreen {
+            if ai || !altScreen {
                 Divider()
-                TextField(prompting ? "Describe what you want…" : "Command", text: $text, selection: $selection)
-                    .textFieldStyle(.plain)
-                    .font(.system(.body, design: .monospaced))
-                    .padding(8)
-                    .focused($focused)
-                    .onSubmit {
-                        if prompting { return generate() }
-                        guard let line = HistoryStore.sendable(text) else { return }
-                        model.sendFromBar(line)
-                        text = ""
+                HStack(spacing: 8) {
+                    Picker("Input", selection: Bindable(model).barMode) {
+                        Text("Command").tag(BarMode.command)
+                        Text("AI").tag(BarMode.ai)
                     }
-                    .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
-                    .onKeyPress(.downArrow) {
-                        if text.isEmpty, !prompting, model.commandPromptClient != nil { prompting = true; promptError = nil; return .handled }
-                        selected = min(selected + 1, max(list.count - 1, 0)); return .handled }
-                    .onKeyPress(.tab) {
-                        guard list.indices.contains(selected) else { return .handled }
-                        text = list[selected].accepted(on: text)
-                        return .handled
+                    .labelsHidden()
+                    .fixedSize()
+                    .help("Command types into the terminal. AI (⇧⌘I) asks the AI to work in it.")
+                    if ai {
+                        if let pane = model.focusedPane { AIBar(session: pane) }
+                    } else {
+                        commandField(list)
                     }
-                    .onKeyPress(.escape) {
-                        if prompting { cancelPrompt(); return .handled }
-                        model.sudoArm.disarm()
-                        model.showCommandBar = false // gives the pane focus back
-                        return .handled
-                    }
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 36)  // the same in both modes: switching must not resize the terminal
             }
         }
         .background(.bar)
         // Floats above the field, so the bar keeps one height and the terminal never resizes (SIGWINCH) while typing.
         .overlay(alignment: .top) {
-            if !altScreen, !list.isEmpty || sudoChip || promptError != nil {
+            if !ai, !altScreen, !list.isEmpty || sudoChip || promptError != nil {
                 popup(list).alignmentGuide(.top) { $0[.bottom] }
             }
         }
@@ -78,7 +70,11 @@ struct CommandBar: View {
             let list = await probe.suggestions(for: line, in: pane)
             if !Task.isCancelled { paths = PathResult(text: line, list: list) }
         }
-        .onAppear { focused = true; takeDraft() }
+        .onAppear { focused = !ai; takeDraft() }
+        .onChange(of: model.barMode) {
+            guard !ai else { return }
+            if altScreen { model.focusTerminal() } else { focused = true }  // no Command field over vim or less
+        }
         .onDisappear { model.sudoArm.disarm() }
         // At most once a second, and only does work while a bar-sent sudo is armed.
         .task {
@@ -95,12 +91,40 @@ struct CommandBar: View {
                 let alt = model.focusedPane?.view.terminalContentSnapshot(region: .history(maximumScrollbackRows: 0))?.inputState.isAlternateBuffer ?? false
                 if alt != altScreen {
                     // The field is going away: its focus goes to the pane, or vim/less would not get the keys.
-                    if alt, focused { model.focusTerminal() }
+                    if alt, focused, !ai { model.focusTerminal() }
                     altScreen = alt
                 }
                 try? await Task.sleep(for: .milliseconds(300))
             }
         }
+    }
+
+    private func commandField(_ list: [Suggestion]) -> some View {
+        TextField(prompting ? "Describe what you want…" : "Command", text: $text, selection: $selection)
+            .textFieldStyle(.plain)
+            .font(.system(.body, design: .monospaced))
+            .focused($focused)
+            .onSubmit {
+                if prompting { return generate() }
+                guard let line = HistoryStore.sendable(text) else { return }
+                model.sendFromBar(line)
+                text = ""
+            }
+            .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
+            .onKeyPress(.downArrow) {
+                if text.isEmpty, !prompting, model.commandPromptClient != nil { prompting = true; promptError = nil; return .handled }
+                selected = min(selected + 1, max(list.count - 1, 0)); return .handled }
+            .onKeyPress(.tab) {
+                guard list.indices.contains(selected) else { return .handled }
+                text = list[selected].accepted(on: text)
+                return .handled
+            }
+            .onKeyPress(.escape) {
+                if prompting { cancelPrompt(); return .handled }
+                model.sudoArm.disarm()
+                model.showCommandBar = false // gives the pane focus back
+                return .handled
+            }
     }
 
     /// Suggestion rows, sudo chip and AI error, drawn over the terminal just above the field.

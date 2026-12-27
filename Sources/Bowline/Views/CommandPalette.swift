@@ -48,7 +48,6 @@ struct CommandPalette: View {
         var actions = [
             Item(id: "local", title: "Local Terminal", icon: "apple.terminal") { model.openLocalTerminal() },
             Item(id: "sftp", title: "SFTP", icon: "folder") { model.selection = .sftp },
-            Item(id: "ai", title: "AI", icon: "sparkles") { model.selection = .ai },
             Item(id: "logs", title: "Session Logs", icon: "text.document") { model.selection = .logs },
             Item(id: "serial", title: "Serial Connection…", icon: "cable.connector") { model.showSerial = true },
             Item(id: "new-host", title: "New Host…", icon: "plus") {
@@ -57,6 +56,7 @@ struct CommandPalette: View {
         ]
         if model.currentTabIndex != nil {
             actions += [
+                Item(id: "ai", title: "AI", icon: "sparkles") { model.aiOpen() },
                 Item(id: "split-right", title: "Split Right", icon: "rectangle.split.2x1") { model.splitCurrent(.horizontal) },
                 Item(id: "split-down", title: "Split Down", icon: "rectangle.split.1x2") { model.splitCurrent(.vertical) },
                 Item(id: "save-workspace", title: "Save Workspace…", icon: "square.and.arrow.down") { model.saveCurrentWorkspace() },

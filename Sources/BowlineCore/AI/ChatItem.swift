@@ -1,6 +1,6 @@
 import Foundation
 
-/// One entry in the AI tab's transcript. The id is stable while the content grows (streamed text), so two equal
+/// One entry in an AI chat's transcript. The id is stable while the content grows (streamed text), so two equal
 /// entries never collide.
 public struct ChatItem: Identifiable, Sendable {
     public enum Kind: Equatable, Sendable {

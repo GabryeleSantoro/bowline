@@ -72,7 +72,7 @@ Milestone 6 (Port forwarding) is done:
 
 Milestone 7 (AI agent) is done:
 
-- An AI tab (⇧⌘I) beside Vault and SFTP: chat with any OpenAI-compatible model (OpenRouter, Ollama, LM Studio or a custom URL), with optional reasoning effort, temperature and max tokens, plus OpenRouter provider routing (preferred providers, ranking, no prompt storage). The API key lives only in the sealed vault
+- An AI chat in each terminal (⇧⌘I, or the command bar's AI mode): it floats over its own pane, with its own conversation and mode, so several terminals can work at once. Uses any OpenAI-compatible model (OpenRouter, Ollama, LM Studio or a custom URL), with optional reasoning effort, temperature and max tokens, plus OpenRouter provider routing (preferred providers, ranking, no prompt storage). The API key lives only in the sealed vault
 - The agent types commands into a real terminal pane (bash, zsh or sh; not fish) and reads the output back. Ask (approve each command), Safe (read-only commands run alone) and Full access modes; Stop sends Ctrl-C
 - Read the [M7 notes](docs/superpowers/plans/2026-11-15-bowline-m7-ai-agent.md) before using Full access: it has no deny list by design
 
@@ -150,7 +150,7 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 | ✅ | **M4 · Connection extras** | Jump chains, proxies, agent forwarding, Mosh, Telnet, Serial |
 | ✅ | **M5 · SFTP** | Dual-pane SFTP client with transfers and edit-and-upload |
 | ✅ | **M6 · Port forwarding** | Local, remote and dynamic rules with auto-start |
-| ✅ | **M7 · AI agent & snippets** | AI tab with an agent that runs commands in your terminal panes (done). Snippet packages, multi-host runs and variables are still to come |
+| ✅ | **M7 · AI agent & snippets** | An AI chat in each terminal, whose agent runs commands there (done). Snippet packages, multi-host runs and variables are still to come |
 | ✅ | **M8 · Workspaces & logs** | Workspace templates and restore, activity dots, zoom pane, opt-in encrypted session logs with replay, search and bookmarks (GUI check pending) |
 | | **M9 · Autocomplete & AI** | Command bar (⌘;) with history, snippet, option and path suggestions, AI text-to-command, snippet wand, sudo password fill (GUI check pending) |
 | | M10 · Import/export | `~/.ssh`, CSV, PuTTY, MobaXterm, SecureCRT |
@@ -173,5 +173,6 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 - [M8 notes](docs/superpowers/plans/2026-11-16-bowline-m8-workspaces-logs.md): what workspaces and logs shipped, ceilings, and the manual check
 - [M9 notes](docs/superpowers/plans/2026-11-16-bowline-m9-command-bar.md): what the command bar shipped, ceilings, deferred minors, and the manual check
 - [M7 notes](docs/superpowers/plans/2026-11-15-bowline-m7-ai-agent.md): what the AI agent shipped, where it departs from the plan, known limitations, and a merge-blocking manual check
+- [AI in each terminal](docs/superpowers/plans/2026-12-27-ai-in-terminal.md): the plan that replaced M7's AI tab with a chat per terminal, and its manual check
 
 <sub>Bowline is an independent project and is not affiliated with or endorsed by Termius.</sub>
