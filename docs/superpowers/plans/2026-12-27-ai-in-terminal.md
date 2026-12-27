@@ -25,7 +25,7 @@
 2. Two panes work at once, then one is stopped: the other carries on. (Task 1)
 3. Provider changed in Settings while several agents run: only those using the old provider stop. (Task 1)
 4. Text streams in while the user types in the bar or edits a command: focus stays there. (Tasks 2, 5)
-5. The user types a message, then switches pane: it stays with the first terminal. (Tasks 4, 5)
+5. The user types a message, then switches pane: it stays with the first terminal. (Tasks 3, 5)
 
 ## Files
 
