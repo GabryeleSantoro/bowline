@@ -6,7 +6,7 @@ import Testing
 // MARK: Mocks
 
 /// Serves one scripted reply per `stream` call (then `fallback`) and records every request.
-private final class ScriptedClient: ChatClient {
+final class ScriptedClient: ChatClient {
     enum Reply: Sendable {
         case events([ChatEvent])
         /// Yields `after`, then throws.
@@ -54,7 +54,7 @@ private final class ScriptedClient: ChatClient {
 
 /// Records what it was asked to run. `hold` keeps a run going until `interrupt()`, like a long command and Ctrl-C;
 /// `cancelThrows` makes the held run throw instead, as a polling executor whose task is cancelled would.
-private final class FakeTerminal: CommandExecutor {
+final class FakeTerminal: CommandExecutor {
     struct State {
         var ran: [String] = []
         var interrupts = 0
@@ -142,7 +142,7 @@ private final class Log: Sendable {
     var all: [AgentUpdate] { items.withLock { $0 } }
 }
 
-private let ok = CommandOutcome(output: "ok", exitCode: 0)
+let ok = CommandOutcome(output: "ok", exitCode: 0)
 
 private struct Rig {
     let client: ScriptedClient
@@ -169,15 +169,15 @@ private struct Rig {
     var replies: [String] { get async { await loop.messages.filter { $0.role == .tool }.compactMap(\.content) } }
 }
 
-private func call(_ command: String, id: String = "c1") -> ToolCall {
+func call(_ command: String, id: String = "c1") -> ToolCall {
     let json = try! JSONSerialization.data(withJSONObject: ["command": command])
     return ToolCall(id: id, name: "run_command", arguments: String(decoding: json, as: UTF8.self))
 }
 
-private func turn(_ calls: ToolCall...) -> ScriptedClient.Reply { .events([.toolCalls(calls)]) }
+func turn(_ calls: ToolCall...) -> ScriptedClient.Reply { .events([.toolCalls(calls)]) }
 
 /// Spins with `Task.yield` (no sleeps) until `condition` holds; throws once the suite time limit cancels a hung test.
-private func until(_ condition: () -> Bool) async throws {
+func until(isolation: isolated (any Actor)? = #isolation, _ condition: () -> Bool) async throws {
     while !condition() {
         try Task.checkCancellation()
         await Task.yield()
