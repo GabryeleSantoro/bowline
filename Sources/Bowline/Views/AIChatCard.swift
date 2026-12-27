@@ -46,7 +46,16 @@ struct AIChatCard: View {
                         .modifier(CardChrome())
                         .frame(maxHeight: small ? pane.size.height : pane.size.height * 0.6, alignment: .bottom)
                 } else if !chat.items.isEmpty {
-                    Button { chat.hidden = false } label: { Label("AI", systemImage: "sparkles") }
+                    Button { chat.hidden = false } label: {
+                        Label("AI", systemImage: "sparkles")
+                            .font(.callout.weight(.medium))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(.regularMaterial, in: Capsule())
+                            .overlay(Capsule().strokeBorder(.separator))
+                            .contentShape(Capsule())
+                    }
+                        .buttonStyle(.plain)
                         .help("Show this terminal's AI chat")
                         .padding(8)
                 }
@@ -108,6 +117,7 @@ struct AIChatCard: View {
                 .padding(12)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { transcriptHeight = $0 }
             }
+            .defaultScrollAnchor(.bottom)  // at the end on opening, and when the pane is resized
             .frame(maxHeight: transcriptHeight)  // a short chat covers little of the terminal
             // Model-written Markdown links: only web pages open.
             .environment(\.openURL, OpenURLAction { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? .systemAction : .discarded })
@@ -115,7 +125,6 @@ struct AIChatCard: View {
             .onChange(of: chat.items.last?.id) { scrollToBottom(proxy) }
             .onChange(of: chat.items.last?.kind) { scrollToBottom(proxy) }
             .onChange(of: chat.pendingApproval?.id) { scrollToBottom(proxy) }
-            .onAppear { scrollToBottom(proxy) }
         }
     }
 

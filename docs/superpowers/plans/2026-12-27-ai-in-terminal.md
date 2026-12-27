@@ -75,7 +75,7 @@
 }
 ```
 
-- [ ] **Step 1: Write the failing tests** (`@MainActor @Suite(.timeLimit(.minutes(1)))`; reuse `ScriptedClient`, `FakeTerminal`, `call`, `turn`, `until`, `ok`). Shared setup: `let s = AISettings(preset: .ollama, model: "m")`, chat `c`, client `api`, terminal `t`, and a helper `go(_ c:_ api:_ t:)` that calls `c.send("go", settings: s, client: { _ in api }, executor: t)`.
+- [x] **Step 1: Write the failing tests** (`@MainActor @Suite(.timeLimit(.minutes(1)))`; reuse `ScriptedClient`, `FakeTerminal`, `call`, `turn`, `until`, `ok`). Shared setup: `let s = AISettings(preset: .ollama, model: "m")`, chat `c`, client `api`, terminal `t`, and a helper `go(_ c:_ api:_ t:)` that calls `c.send("go", settings: s, client: { _ in api }, executor: t)`.
 
 | Test | Script | Assertions |
 |---|---|---|
@@ -92,10 +92,10 @@
 | `newApprovalUnhides` | `hidden = true` while busy, approval arrives | `!c.hidden` |
 | `notConfigured` | send with `settings: nil`, then with an empty model | last item `.notice("Configure a provider in Settings")`, no request |
 
-- [ ] **Step 2: Run them** `swift test --filter AIChatTests`. Expected: compile failure, `cannot find 'AIChat' in scope`.
-- [ ] **Step 3: Implement.** Port the logic of `AIChat` and `aiSend`, `aiMakeLoop`, `aiEndSend`, `aiDropLoop`, `aiNewChat`, `aiSelectMode` from `AppModel+AI.swift` with its comments: the mode mirror, the generation counter, and stop-the-loop-before-denying order must survive. `sessionEnded()` drops the loop, clears `confirmingFull`, forgets that a default was applied, and adds the notice only if there are items. System prompt moves over unchanged. The app keeps its own `AIChat` until Task 3 (its module's type wins there).
-- [ ] **Step 4: Run** `swift test --filter "AIChatTests|AgentLoopTests"`. Expected: all pass. Then `swift build`: no errors.
-- [ ] **Step 5: Commit** `feat(core): AIChat, one self-contained AI chat` and push.
+- [x] **Step 2: Run them** `swift test --filter AIChatTests`. Expected: compile failure, `cannot find 'AIChat' in scope`.
+- [x] **Step 3: Implement.** Port the logic of `AIChat` and `aiSend`, `aiMakeLoop`, `aiEndSend`, `aiDropLoop`, `aiNewChat`, `aiSelectMode` from `AppModel+AI.swift` with its comments: the mode mirror, the generation counter, and stop-the-loop-before-denying order must survive. `sessionEnded()` drops the loop, clears `confirmingFull`, forgets that a default was applied, and adds the notice only if there are items. System prompt moves over unchanged. The app keeps its own `AIChat` until Task 3 (its module's type wins there).
+- [x] **Step 4: Run** `swift test --filter "AIChatTests|AgentLoopTests"`. Expected: all pass. Then `swift build`: no errors.
+- [x] **Step 5: Commit** `feat(core): AIChat, one self-contained AI chat` and push.
 
 ### Task 2: The terminal takes focus only when it becomes active
 
@@ -103,9 +103,9 @@
 
 **Interfaces:** Produces: `TerminalHost` never moves focus on an ordinary update.
 
-- [ ] **Step 1:** Give `TerminalHost` a `Coordinator` with `var wasActive = false`. In `updateNSView`, schedule the existing focus grab only when `isActive && !wasActive`, then store `isActive`. A rebuilt container has a new coordinator, so a moved pane still gets focus.
-- [ ] **Step 2:** `swift build`, no errors. No unit test: it is AppKit focus, covered by Task 5's manual check.
-- [ ] **Step 3: Commit** `fix(app): terminal takes focus only when its pane becomes active` and push.
+- [x] **Step 1:** Give `TerminalHost` a `Coordinator` with `var wasActive = false`. In `updateNSView`, schedule the existing focus grab only when `isActive && !wasActive`, then store `isActive`. A rebuilt container has a new coordinator, so a moved pane still gets focus.
+- [x] **Step 2:** `swift build`, no errors. No unit test: it is AppKit focus, covered by Task 5's manual check.
+- [x] **Step 3: Commit** `fix(app): terminal takes focus only when its pane becomes active` and push.
 
 ### Task 3: Chat per session, card in the pane, no AI tab
 
@@ -133,15 +133,15 @@ struct AIChatCard: View { let session: TerminalSession }
 struct AIBar: View { let session: TerminalSession }
 ```
 
-- [ ] **Step 1: Session and model.** The `.exited` hook and `close(_:)` call `chat.sessionEnded()`. Delete the app's `AIChat`, `ai`, `aiTargets`, `aiTarget`, `aiLabel`, `aiTargetLocked`, `aiSelectTarget`, `aiSessionEnded`, `aiNewChat()` in `init`, and `TabSelection.ai` with every use.
-- [ ] **Step 2: Card.** Reuse `ChatRow`, `CommandCard`, `ApprovalCard`, the status strip and the http/https-only link rule.
+- [x] **Step 1: Session and model.** The `.exited` hook and `close(_:)` call `chat.sessionEnded()`. Delete the app's `AIChat`, `ai`, `aiTargets`, `aiTarget`, `aiLabel`, `aiTargetLocked`, `aiSelectTarget`, `aiSessionEnded`, `aiNewChat()` in `init`, and `TabSelection.ai` with every use.
+- [x] **Step 2: Card.** Reuse `ChatRow`, `CommandCard`, `ApprovalCard`, the status strip and the http/https-only link rule.
   - `AIChatCard` is an `.overlay(alignment: .bottom)` in `TerminalPane` that takes only the session, so streamed text re-renders the card and not the terminal host. Not shown while the session is exited.
   - Shown when `!items.isEmpty && !hidden`; when hidden, an "AI" button bottom right. Header: "AI", Stop while busy, New Chat, Hide. Hide is disabled while an approval waits.
   - Maximum height: 60% of the pane, or all of it when the pane is under 260 pt. The approval scrolls inside.
   - The red "Full access: commands run without approval" banner is a top overlay, hit testing off, shown whenever mode is `.full`.
   - The Full access alert lives here, titled `Full access on <title>?`, same buttons and message as today, Cancel as the default.
   - Clicking in the card doesn't change the focused pane. The edit field gives up focus when `model.selection` changes.
-- [ ] **Step 3: Bar.** `CommandBar` gets a leading Command / AI menu bound to `barMode`; Command content is unchanged. AI content is `AIBar`:
+- [x] **Step 3: Bar.** `CommandBar` gets a leading Command / AI menu bound to `barMode`; Command content is unchanged. AI content is `AIBar`:
   - The text field binds to `session.chat.draft`, so the draft belongs to its terminal. Placeholder `Ask the AI on <title>`.
   - Mode picker as in the old header, including its rebuild when the confirmation closes. Send, or Stop while busy; Send is disabled when the draft is blank or the session isn't running.
   - Return sends and keeps focus; Shift/Option-Return adds a line; input-method handling as in the old composer.
@@ -149,30 +149,43 @@ struct AIBar: View { let session: TerminalSession }
   - Without a provider: "Set up an AI provider to use this" and a `SettingsLink`. With `loadError`: "Vault unavailable".
   - Calls `chat.open(defaultMode:)` on appear, when the focused pane changes, and when its session is running again.
   - The bar's alternate-screen hiding and its hand-over of focus apply in Command mode only.
-- [ ] **Step 4: Entry points.** Menu "AI" (⇧⌘I, disabled without a tab) and the palette's "AI" (listed only with a tab) call `aiOpen()`. History's "Paste into bar" sets `barMode = .command` first.
-- [ ] **Step 5: Badge.** `aiWaitingOffscreen(tab)` is true if any pane has a pending approval and either the tab isn't selected or it is zoomed on another pane. In `sessionTabs`, "AI is waiting for approval" wins over "New output".
-- [ ] **Step 6: Verify.** `swift build` without errors or new warnings; `grep -rnE "AIView|TabSelection\.ai|\.selection = \.ai|model\.ai\b" Sources` prints nothing; `swift test` all pass.
-- [ ] **Step 7: Commit** `feat(app): AI chat in each terminal replaces the AI tab` and push.
+- [x] **Step 4: Entry points.** Menu "AI" (⇧⌘I, disabled without a tab) and the palette's "AI" (listed only with a tab) call `aiOpen()`. History's "Paste into bar" sets `barMode = .command` first.
+- [x] **Step 5: Badge.** `aiWaitingOffscreen(tab)` is true if any pane has a pending approval and either the tab isn't selected or it is zoomed on another pane. In `sessionTabs`, "AI is waiting for approval" wins over "New output".
+- [x] **Step 6: Verify.** `swift build` without errors or new warnings; `grep -rnE "AIView|TabSelection\.ai|\.selection = \.ai|model\.ai\b" Sources` prints nothing; `swift test` all pass.
+- [x] **Step 7: Commit** `feat(app): AI chat in each terminal replaces the AI tab` and push.
 
 ### Task 4: README and notes
 
 **Files:** Modify `README.md`, `CLAUDE.md`, this file.
 
-- [ ] **Step 1:** README: the M7 paragraph and roadmap row describe the chat in each terminal and ⇧⌘I through the command bar, instead of an AI tab. Link this plan. `CLAUDE.md`: `AIChat` is in `BowlineCore/AI`, one per `TerminalSession`.
-- [ ] **Step 2: Commit** `docs: AI lives in each terminal` and push.
+- [x] **Step 1:** README: the M7 paragraph and roadmap row describe the chat in each terminal and ⇧⌘I through the command bar, instead of an AI tab. Link this plan. `CLAUDE.md`: `AIChat` is in `BowlineCore/AI`, one per `TerminalSession`.
+- [x] **Step 2: Commit** `docs: AI lives in each terminal` and push.
 
 ### Task 5: Check in the real app
 
 **Files:** none, unless a check fails. Uses a throwaway local OpenAI-compatible server in the scratchpad (Custom preset, `http://127.0.0.1:<port>`) that streams scripted replies, so nothing reaches a real provider. The user's saved AI settings must be put back afterwards; ask before changing them.
 
-- [ ] Two split panes: start an agent in each, stop one, the other finishes.
-- [ ] Type in the bar and in an edited command while another pane streams: every key lands where it was typed.
-- [ ] Type a message, switch pane, switch back: each pane has its own draft.
-- [ ] `stty size` is the same before the card opens, with it open, after Hide, and after switching bar mode or writing 6 lines.
-- [ ] `exit` the shell during an approval, Reconnect: nothing ran, the notice shows, mode is Ask.
-- [ ] Approval in a zoomed-away pane and in another tab: orange dot. A hidden card reopens.
-- [ ] Full access asks per terminal, and Return cancels. The banner stays with the card hidden.
-- [ ] `less` open: Command mode hides, AI mode stays.
-- [ ] Record what was and wasn't checked at the end of this file, commit, push.
+- [x] Two split panes: start an agent in each, stop one, the other finishes.
+- [x] Type in the bar and in an edited command while another pane streams: every key lands where it was typed.
+- [x] Type a message, switch pane, switch back: each pane has its own draft.
+- [x] `stty size` is the same before the card opens, with it open, after Hide, and after switching bar mode or writing 6 lines.
+- [x] `exit` the shell during an approval, Reconnect: nothing ran, the notice shows, mode is Ask.
+- [x] Approval in a zoomed-away pane and in another tab: orange dot. A hidden card reopens.
+- [x] Full access asks per terminal, and Return cancels. The banner stays with the card hidden.
+- [x] `less` open: Command mode hides, AI mode stays.
+- [x] Record what was and wasn't checked at the end of this file, commit, push.
 
 Merging to `main` waits for the user.
+
+## Check results (2026-12-27)
+
+Run in an isolated copy of the app (own folders, fixed test key, fake AI server on localhost, a script sending key and mouse events to its own window), because the user's Bowline was open and shares sockets and vault. All 33 checks passed, covering every item of Task 5, and the 233 unit tests pass.
+
+Not covered, still to try by hand:
+
+- A real provider and an SSH host (local zsh only).
+- An input method (e.g. Japanese) in the AI field.
+- Choosing "AI" from the command palette.
+- Panes under 260 pt high, where an approval takes the whole pane.
+
+Known limits: the Full access banner covers the terminal's first row; New Chat and disconnects make the model forget, as in M7.
