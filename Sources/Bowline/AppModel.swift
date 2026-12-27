@@ -8,7 +8,6 @@ typealias Host = BowlineCore.Host
 enum TabSelection: Hashable {
     case vault
     case sftp
-    case ai
     case logs
     case tab(UUID)
 }
@@ -91,9 +90,13 @@ final class AppModel {
     var conflict: ConflictPrompt?
     /// Started port-forwarding rules, by rule id.
     var forwardRuns: [UUID: ForwardRun] = [:]
-    let ai = AIChat()
     /// The optional command bar under the terminal (⌘;). Off by default. Hiding it (⌘;, Esc) gives the pane focus back.
     var showCommandBar = false { didSet { if oldValue, !showCommandBar { focusTerminal() } } }
+    var barMode = BarMode.command
+    /// Bumped to give an AI bar that is already open the keyboard.
+    var barFocusRequest = 0
+    /// The AI field has the keyboard: a pane becoming active leaves it there.
+    @ObservationIgnored var aiBarFocused = false
     /// Pane and time of the last bar-sent `sudo` command: the only time the fill chip may show. Holds no secret.
     var sudoArm = SudoArm()
     var history = HistoryStore()
@@ -148,7 +151,6 @@ final class AppModel {
         }
         open(.local, in: filePanes[0])
         startAutoForwards()
-        aiNewChat() // the saved default mode
         restoreLastSession()
     }
 
@@ -325,9 +327,9 @@ final class AppModel {
 
     /// Closes one pane; the tab goes with its last pane.
     func close(_ id: UUID) {
+        session(id)?.chat.sessionEnded()
         session(id)?.terminate()
         sessions.removeAll { $0.id == id }
-        aiSessionEnded(id)
         for p in prompts where p.sessionID == id { answer(p, with: nil) }
         guard let t = tabIndex(containing: id) else { return }
         let order = tabs[t].layout.panes
@@ -370,7 +372,7 @@ final class AppModel {
     }
 
     /// The strip's order, which ⌘1…⌘9 follow.
-    var tabOrder: [TabSelection] { [.vault, .sftp, .ai, .logs] + tabs.map { .tab($0.id) } }
+    var tabOrder: [TabSelection] { [.vault, .sftp, .logs] + tabs.map { .tab($0.id) } }
 
     func selectTab(at index: Int) {
         if tabOrder.indices.contains(index) { selection = tabOrder[index] }

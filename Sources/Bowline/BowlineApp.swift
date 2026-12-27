@@ -74,8 +74,8 @@ struct BowlineCommands: Commands {
             Toggle("Show Hidden Files", isOn: Binding(get: { pane?.showHidden ?? false }, set: { pane?.showHidden = $0 }))
                 .keyboardShortcut(".", modifiers: [.command, .shift]).disabled(pane == nil)
             Divider()
-            Button("AI") { model.selection = .ai }
-                .keyboardShortcut("i", modifiers: [.command, .shift])
+            Button("AI") { model.aiOpen() }
+                .keyboardShortcut("i", modifiers: [.command, .shift]).disabled(model.currentTabIndex == nil)
             Button("Session Logs") { model.selection = .logs }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
             Button("Snippets") { model.showSnippets.toggle() }

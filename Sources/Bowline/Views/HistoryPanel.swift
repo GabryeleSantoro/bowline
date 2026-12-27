@@ -48,7 +48,7 @@ struct HistoryPanel: View {
                 Text(e.command).font(.system(.body, design: .monospaced)).lineLimit(2)
                     .contextMenu {
                         Button("Run") { model.sendFromBar(e.command) }
-                        Button("Paste into bar") { model.showCommandBar = true; model.barDraft = e.command }
+                        Button("Paste into bar") { model.barMode = .command; model.showCommandBar = true; model.barDraft = e.command }
                         Button("Save as snippet") { model.saveAsSnippet(e.command) }
                         Divider()
                         Button("Delete") {

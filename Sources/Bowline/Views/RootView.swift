@@ -25,7 +25,6 @@ struct RootView: View {
                     }
                 }
                 content(for: .sftp) { SFTPView() }
-                content(for: .ai) { AIView() }
                 content(for: .logs) { LogsView() }
                 ForEach(model.tabs) { tab in
                     content(for: .tab(tab.id)) {
@@ -89,10 +88,6 @@ struct TabStrip: View {
             TabItem(title: "SFTP", icon: "folder", selected: model.selection == .sftp) {
                 model.selection = .sftp
             }
-            TabItem(title: "AI", icon: "sparkles", selected: model.selection == .ai,
-                    badge: model.ai.pendingApproval != nil && model.selection != .ai ? "AI is waiting for approval" : nil) {
-                model.selection = .ai
-            }
             TabItem(title: "Logs", icon: "text.document", selected: model.selection == .logs) {
                 model.selection = .logs
             }
@@ -138,7 +133,8 @@ struct TabStrip: View {
                             : panes.count > 1 ? "rectangle.split.2x1" : panes.first?.hostID == nil ? "apple.terminal" : "terminal",
                         selected: model.selection == .tab(tab.id),
                         status: panes.contains { $0.state == .running } ? .green : .red,
-                        badge: model.selection != .tab(tab.id) && panes.contains(where: \.hasActivity) ? "New output" : nil,
+                        badge: model.aiWaitingOffscreen(tab) ? "AI is waiting for approval"
+                            : model.selection != .tab(tab.id) && panes.contains(where: \.hasActivity) ? "New output" : nil,
                         onClose: { model.closeTab(tab.id) }) {
                     model.selection = .tab(tab.id)
                 }
@@ -328,6 +324,7 @@ struct TerminalPane: View {
             .overlay {
                 if broadcasting { Rectangle().strokeBorder(.orange.opacity(0.8), lineWidth: 2).allowsHitTesting(false) }
             }
+            .overlay { if session.state == .running { AIChatCard(session: session) } }
             .frame(minWidth: 120, minHeight: 60)
             .overlay {
                 if case let .exited(code) = session.state {
@@ -363,6 +360,7 @@ struct TerminalPane: View {
 /// Hosts a session's terminal in a fresh container. When a split moves a pane, SwiftUI builds a new container and
 /// the terminal moves into it; the old container is dropped empty, so tearing it down never touches the terminal.
 private struct TerminalHost: NSViewRepresentable {
+    @Environment(AppModel.self) private var model
     let view: TermView
     let isActive: Bool
     let theme: TerminalTheme
@@ -409,6 +407,8 @@ private struct TerminalHost: NSViewRepresentable {
         defer { context.coordinator.wasActive = isActive }
         if isActive, !context.coordinator.wasActive {
             DispatchQueue.main.async {
+                // Whoever is writing to the AI goes on writing, now to this terminal's chat.
+                guard !model.aiBarFocused else { return }
                 // Leave focus alone when it's already inside this terminal (e.g. in its find bar).
                 guard let window = view.window, !((window.firstResponder as? NSView)?.isDescendant(of: view) ?? false) else { return }
                 window.makeFirstResponder(view)
