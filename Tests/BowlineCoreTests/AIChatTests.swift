@@ -123,6 +123,24 @@ struct AIChatTests {
         #expect(c.mode == .safe)
     }
 
+    /// The provider can be set up after the user picked a mode: the default then comes too late.
+    @Test func lateDefaultNeverReplacesAChosenMode() {
+        let c = AIChat()
+        c.selectMode(.ask)
+        c.open(defaultMode: .safe)
+        #expect(c.mode == .ask)
+    }
+
+    @Test func lateDefaultNeverChangesAStartedChat() async throws {
+        let r = Rig()
+        r.go()
+        r.chat.open(defaultMode: .safe)
+        #expect(r.chat.mode == .ask)
+        try await r.idle()
+        r.chat.open(defaultMode: .full)
+        #expect(!r.chat.confirmingFull)
+    }
+
     @Test func providerChangeStopsOnlyOldProvider() async throws {
         let a = Rig(.hang([])), b = Rig(.hang([]))
         a.go()

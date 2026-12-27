@@ -95,7 +95,7 @@ final class AppModel {
     var barMode = BarMode.command
     /// Bumped to give an AI bar that is already open the keyboard.
     var barFocusRequest = 0
-    /// The AI field has the keyboard: a pane becoming active leaves it there.
+    /// The AI field has the keyboard, or is about to: a pane becoming active leaves it there.
     @ObservationIgnored var aiBarFocused = false
     /// Pane and time of the last bar-sent `sudo` command: the only time the fill chip may show. Holds no secret.
     var sudoArm = SudoArm()

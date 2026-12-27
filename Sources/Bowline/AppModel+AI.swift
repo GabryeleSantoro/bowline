@@ -15,6 +15,9 @@ extension AppModel {
         barMode = .ai
         showCommandBar = true
         barFocusRequest += 1
+        // Claimed now, not once the field has it: a closing palette makes the pane active in between, and what the user
+        // types next would go to the shell. Only when there will be a field.
+        if aiConfigured, loadError == nil { aiBarFocused = true }
     }
 
     func aiSend(_ text: String, in session: TerminalSession) {
@@ -37,6 +40,25 @@ extension AppModel {
     func aiReleaseTerminal(_ session: TerminalSession) {
         guard !session.chat.busy else { return }
         session.aiRun = nil
+    }
+
+    /// "Local", or "Local (tab 4, pane 2)" when another terminal has the same title: which one gets Full access must be
+    /// clear. Numbered like ⌘4.
+    func aiLabel(_ session: TerminalSession) -> String {
+        guard sessions.count(where: { $0.title == session.title }) > 1,
+              let tab = tabs.first(where: { $0.layout.panes.contains(session.id) }),
+              let n = tabOrder.firstIndex(of: .tab(tab.id)) else { return session.title }
+        let panes = tab.layout.panes
+        let pane = panes.count > 1 ? panes.firstIndex(of: session.id).map { ", pane \($0 + 1)" } ?? "" : ""
+        return "\(session.title) (tab \(n + 1)\(pane))"
+    }
+
+    /// An approval is on screen, in any pane of the showing tab.
+    var aiApprovalShowing: Bool {
+        guard let t = currentTabIndex else { return false }
+        return tabs[t].layout.panes.contains { id in
+            session(id)?.chat.pendingApproval != nil && (!tabs[t].zoomed || tabs[t].focus == id)
+        }
     }
 
     /// An approval waits in `tab` where the user can't see it: another tab is showing, or another pane is zoomed.

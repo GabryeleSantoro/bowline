@@ -179,13 +179,18 @@ Merging to `main` waits for the user.
 
 ## Check results (2026-12-27)
 
-Run in an isolated copy of the app (own folders, fixed test key, fake AI server on localhost, a script sending key and mouse events to its own window), because the user's Bowline was open and shares sockets and vault. All 33 checks passed, covering every item of Task 5, and the 233 unit tests pass.
+Run in an isolated copy of the app (own folders, fixed test key, fake AI server on localhost, a script sending key and mouse events to its own window), because the user's Bowline was open and shares sockets and vault. All 33 checks passed, covering every item of Task 5, and the 235 unit tests pass.
 
 Not covered, still to try by hand:
 
 - A real provider and an SSH host (local zsh only).
-- An input method (e.g. Japanese) in the AI field.
-- Choosing "AI" from the command palette.
+- A real input method (Escape during simulated composition was checked).
 - Panes under 260 pt high, where an approval takes the whole pane.
 
 Known limits: the Full access banner covers the terminal's first row; New Chat and disconnects make the model forget, as in M7.
+
+### After the branch review
+
+Fixed, each reproduced first: a late default mode replacing a chosen one; a long draft covering an approval's buttons; same-named terminals in the Full access dialog; no Stop after New Chat with a command still running; Escape during composition closing the bar; and, found while checking, keys going to the shell after opening AI from the palette (intermittent; passed 3 runs of 3 after the fix).
+
+Deferred: a failed auto-reconnect repeats the "Terminal disconnected" notice; in panes of about 260 to 355 pt a very long command pushes the card's header out of view.

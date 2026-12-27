@@ -14,6 +14,8 @@ struct AIBar: View {
         chat = session.chat
     }
 
+    /// An input method (Japanese, dead keys) has unconfirmed text in the field.
+    private var composing: Bool { (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true }
     private var running: Bool { session.state == .running }
     private var canSend: Bool {
         running && !chat.busy && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -54,20 +56,20 @@ struct AIBar: View {
         .onDisappear { model.aiBarFocused = false }
         .onChange(of: model.barFocusRequest) { focused = true }
         .onChange(of: focused) { model.aiBarFocused = focused }
-        // This terminal's chat was turned to (or its terminal reconnected): the default mode applies, once.
-        .onChange(of: running ? session.id : nil, initial: true) {
+        // This terminal's chat was turned to (or its terminal reconnected, or a provider was set up): the default mode applies, once.
+        .onChange(of: running && model.aiConfigured ? session.id : nil, initial: true) {
             if running, model.aiConfigured { chat.open(defaultMode: model.vault.ai?.defaultMode ?? .ask) }
         }
     }
 
     private var field: some View {
-        TextField("Ask the AI on \(session.title)", text: $chat.draft, axis: .vertical)
+        TextField("Ask the AI on \(model.aiLabel(session))", text: $chat.draft, axis: .vertical)
             .textFieldStyle(.plain)
-            .lineLimit(1...6)
+            .lineLimit(1...(model.aiApprovalShowing ? 1 : 6))  // grown, it would cover the approval's buttons
             .focused($focused)
             .onKeyPress(.return, phases: .down) { press in
                 // Return confirming an input method's marked text isn't a send.
-                if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .ignored }
+                if composing { return .ignored }
                 if press.modifiers.contains(.shift) || press.modifiers.contains(.option) {
                     NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
                 } else {
@@ -76,6 +78,7 @@ struct AIBar: View {
                 return .handled
             }
             .onKeyPress(.escape) {
+                if composing { return .ignored }  // Escape cancels the marked text
                 model.showCommandBar = false  // gives the pane focus back
                 return .handled
             }

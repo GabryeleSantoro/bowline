@@ -32,6 +32,8 @@ struct AIChatCard: View {
     @State private var transcriptHeight: CGFloat = 1
 
     private var chat: AIChat { session.chat }
+    /// A new chat is empty, but a command the old one left running still needs its Stop and Release.
+    private var hasContent: Bool { !chat.items.isEmpty || session.aiRun != nil }
 
     var body: some View {
         GeometryReader { pane in
@@ -41,11 +43,11 @@ struct AIChatCard: View {
                 Color.clear.allowsHitTesting(false)
                 if small, let approval = chat.pendingApproval {
                     ScrollView { approvalCard(approval) }.modifier(CardChrome())
-                } else if !chat.items.isEmpty, !chat.hidden || chat.pendingApproval != nil {
+                } else if hasContent, !chat.hidden || chat.pendingApproval != nil {
                     card
                         .modifier(CardChrome())
                         .frame(maxHeight: small ? pane.size.height : pane.size.height * 0.6, alignment: .bottom)
-                } else if !chat.items.isEmpty {
+                } else if hasContent {
                     Button { chat.hidden = false } label: {
                         Label("AI", systemImage: "sparkles")
                             .font(.callout.weight(.medium))
@@ -74,7 +76,7 @@ struct AIChatCard: View {
             }
         }
         // The setter does nothing: the two buttons answer, so dismissing can't race the confirmation.
-        .alert("Full access on \(session.title)?", isPresented: Binding(get: { chat.confirmingFull }, set: { _ in })) {
+        .alert("Full access on \(model.aiLabel(session))?", isPresented: Binding(get: { chat.confirmingFull }, set: { _ in })) {
             Button("Enable Full Access", role: .destructive) { chat.confirmFull() }
             Button("Cancel", role: .cancel) { chat.cancelFull() }
                 .keyboardShortcut(.defaultAction)
@@ -105,7 +107,7 @@ struct AIChatCard: View {
     }
 
     private func approvalCard(_ approval: AIChat.PendingApproval) -> some View {
-        ApprovalCard(approval: approval, target: session.title).id(approval.id)
+        ApprovalCard(approval: approval, target: model.aiLabel(session)).id(approval.id)
     }
 
     private var transcript: some View {

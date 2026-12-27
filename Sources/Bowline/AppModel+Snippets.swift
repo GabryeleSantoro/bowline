@@ -28,7 +28,7 @@ extension AppModel {
 
     func deletePackage(_ id: UUID) { vault.removePackage(id) }
 
-    /// The focused pane of the selected terminal tab; `nil` on Vault, SFTP and AI.
+    /// The focused pane of the selected terminal tab; `nil` on Vault, SFTP and Logs.
     var focusedPane: TerminalSession? {
         guard let t = currentTabIndex else { return nil }
         return session(tabs[t].focus)

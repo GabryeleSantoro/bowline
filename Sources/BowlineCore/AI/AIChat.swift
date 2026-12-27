@@ -28,7 +28,8 @@ public final class AIChat {
     /// The user hid the card. A new approval shows it again.
     public var hidden = false
 
-    /// The default mode was applied; a new chat or a disconnect asks for it again.
+    /// The default mode was applied, or the user got there first by picking a mode or sending: a default that comes late
+    /// must not loosen a chat in use. A new chat or a disconnect asks for it again.
     @ObservationIgnored private var opened = false
     /// Built at the first send.
     @ObservationIgnored private var loop: AgentLoop?
@@ -85,12 +86,12 @@ public final class AIChat {
     /// The user turned to this chat: starts it in the saved default mode, once.
     public func open(defaultMode: AIMode) {
         guard !opened else { return }
-        opened = true
         selectMode(defaultMode)
     }
 
     /// Ask and Safe apply at once. Full access waits for `confirmFull()`.
     public func selectMode(_ mode: AIMode) {
+        opened = true
         confirmingFull = mode == .full && self.mode != .full
         if mode != .full { self.mode = mode }
     }
@@ -118,6 +119,7 @@ public final class AIChat {
             notice("Settings changed: the conversation with the model starts over")
         }
         let loop = loop ?? makeLoop(settings, client(settings), executor)
+        opened = true
         items.append(ChatItem(.user(text)))
         busy = true
         Task { await loop.send(text) }
