@@ -6,9 +6,9 @@ import Testing
 /// and certificates signed by its own CA. Nothing outside its temp dir is touched.
 final class TestServer {
     let dir = URL(filePath: "/tmp/bwk-\(UUID().uuidString.prefix(8).lowercased())") // short: sockets live under it
-    let port = Int.random(in: 20000...40000)
+    private(set) var port = 0
     let paths: RuntimePaths
-    private let sshd = Process()
+    private var sshd = Process()
 
     init() async throws {
         paths = RuntimePaths(support: dir.appending(path: "support"), run: dir.appending(path: "run"))
@@ -17,6 +17,15 @@ final class TestServer {
             _ = try await Tool.run("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", file(name)], environment: [:]).checked()
         }
         FileManager.default.createFile(atPath: file("authorized_keys"), contents: nil)
+        for _ in 0..<20 where try await start(port: Int.random(in: 20000...40000)) { return }
+        try? FileManager.default.removeItem(at: dir)
+        throw ToolError(message: "sshd did not start")
+    }
+
+    /// False if sshd could not listen, e.g. because a parallel test's server has the port. Its pid file is what says
+    /// it is listening: a connection to the port could just as well reach that other server.
+    private func start(port: Int) async throws -> Bool {
+        self.port = port
         try """
             Port \(port)
             ListenAddress 127.0.0.1
@@ -35,18 +44,19 @@ final class TestServer {
         let hostKey = try String(contentsOfFile: file("host_key.pub"), encoding: .utf8)
         try "[127.0.0.1]:\(port) \(KeyTool.publicKeyFields(hostKey))\n".write(to: paths.knownHosts, atomically: true, encoding: .utf8)
 
+        sshd = Process()
         sshd.executableURL = URL(filePath: "/usr/sbin/sshd")
         sshd.arguments = ["-D", "-e", "-f", file("sshd_config")]
         sshd.standardOutput = FileHandle.nullDevice
         FileManager.default.createFile(atPath: file("sshd.log"), contents: nil)
         sshd.standardError = FileHandle(forWritingAtPath: file("sshd.log"))
         try sshd.run()
-        for _ in 0..<100 {
-            if try await Tool.run("/usr/bin/nc", ["-z", "127.0.0.1", "\(port)"], environment: [:]).status == 0 { return }
-            try await Task.sleep(for: .milliseconds(50))
+        for _ in 0..<250 where sshd.isRunning {
+            if FileManager.default.fileExists(atPath: file("sshd.pid")) { return true }
+            try await Task.sleep(for: .milliseconds(20))
         }
-        stop()
-        throw ToolError(message: "sshd did not start on port \(port)")
+        sshd.terminate()
+        return false
     }
 
     func file(_ name: String) -> String { dir.appending(path: name).path }
@@ -89,11 +99,18 @@ final class TestServer {
         exit.arguments = ["-F", paths.sessionsDir.appending(path: "t.conf").path, "-O", "exit", "bowline-t"]
         exit.standardOutput = FileHandle.nullDevice
         exit.standardError = FileHandle.nullDevice
-        if (try? exit.run()) != nil { exit.waitUntilExit() }
+        if (try? exit.run()) != nil { waitBriefly(exit) }
         sshd.terminate()
-        sshd.waitUntilExit()
+        waitBriefly(sshd)
         try? FileManager.default.removeItem(at: dir)
     }
+}
+
+/// `waitUntilExit`, but at most 5 s: it once waited forever on an sshd that had already exited, and cleanup must not
+/// hang the whole run.
+private func waitBriefly(_ p: Process) {
+    let deadline = Date.now + 5
+    while p.isRunning, .now < deadline { usleep(5000) }
 }
 
 func generatedKey() async throws -> SSHKey {

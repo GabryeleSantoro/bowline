@@ -78,6 +78,9 @@ func portCheckSeesATakenPort(reuseAddress: Bool) throws {
     let (fd, port) = try loopbackListener(reuseAddress: reuseAddress)
     #expect(!PortCheck.isFree(address: "127.0.0.1", port: port))
     close(fd)
+    // A child process that a parallel test is spawning right now holds a copy of `fd` for a moment (about 2 ms).
+    let deadline = Date.now + 2
+    while !PortCheck.isFree(address: "127.0.0.1", port: port), .now < deadline { usleep(1000) }
     #expect(PortCheck.isFree(address: "127.0.0.1", port: port))
 }
 
