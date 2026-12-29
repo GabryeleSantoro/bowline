@@ -158,7 +158,8 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 | | M12 · Sync & vaults | Multiple vaults, end-to-end encrypted folder sync |
 | | M13 · Teams | CloudKit team vaults, terminal sharing |
 | | M14 · Cloud integrations | AWS, DigitalOcean, Azure |
-| | M15 · Distribution | Signing, notarization, DMG |
+| | M15 · Onboarding | A short, skippable first-run welcome: import `~/.ssh` or add a first host, pick a theme, optional AI setup |
+| | M16 · Distribution | Signing, notarization, DMG |
 
 ## Design docs
 
