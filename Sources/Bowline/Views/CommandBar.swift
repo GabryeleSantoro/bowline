@@ -20,6 +20,8 @@ struct CommandBar: View {
     @State private var promptError: String?
     @State private var selection: TextSelection?
 
+    private static let height: CGFloat = 36
+
     private var ai: Bool { model.barMode == .ai }
 
     private var suggestions: [Suggestion] {
@@ -50,14 +52,15 @@ struct CommandBar: View {
                     }
                 }
                 .padding(.horizontal, 8)
-                .frame(height: 36)  // the same in both modes: switching must not resize the terminal
+                .frame(height: Self.height)  // the same in both modes: switching must not resize the terminal
             }
         }
         .background(.bar)
         // Floats above the field, so the bar keeps one height and the terminal never resizes (SIGWINCH) while typing.
-        .overlay(alignment: .top) {
+        // Bottom-aligned and padded by the bar's height: an alignment guide here is ignored and covers the field.
+        .overlay(alignment: .bottom) {
             if !ai, !altScreen, !list.isEmpty || sudoChip || promptError != nil {
-                popup(list).alignmentGuide(.top) { $0[.bottom] }
+                popup(list).padding(.bottom, Self.height)
             }
         }
         .onChange(of: text) { selected = 0 }
@@ -116,7 +119,7 @@ struct CommandBar: View {
                 selected = min(selected + 1, max(list.count - 1, 0)); return .handled }
             .onKeyPress(.tab) {
                 guard list.indices.contains(selected) else { return .handled }
-                text = list[selected].accepted(on: text)
+                fill(list[selected].accepted(on: text))
                 return .handled
             }
             .onKeyPress(.escape) {
@@ -140,7 +143,7 @@ struct CommandBar: View {
                 .padding(.horizontal, 10).padding(.vertical, 3)
                 .background(i == selected ? Color.accentColor.opacity(0.25) : .clear)
                 .contentShape(Rectangle())
-                .onTapGesture { text = s.accepted(on: text); focused = true }
+                .onTapGesture { fill(s.accepted(on: text)); focused = true }
             }
             if sudoChip {
                 Button("Fill password") { model.fillSudoPassword(); sudoChip = false }
@@ -193,9 +196,15 @@ struct CommandBar: View {
         }
     }
 
+    /// Replaces the line with the caret at its end; left alone, the caret would stay mid-word.
+    private func fill(_ line: String) {
+        text = line
+        selection = TextSelection(insertionPoint: line.endIndex)
+    }
+
     private func takeDraft() {
         guard let d = model.barDraft else { return }
-        text = d
+        fill(d)
         model.barDraft = nil
         focused = true
     }
