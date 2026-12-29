@@ -156,7 +156,7 @@ private struct LogReplay: NSViewRepresentable {
     func updateNSView(_ view: TerminalView, context: Context) {
         let c = context.coordinator
         if view.font != font { view.font = font }
-        (TerminalTheme.named(darkTheme) ?? TerminalTheme.all[0]).apply(to: view)
+        TerminalTheme.shown(host: nil, app: darkTheme).apply(to: view)
         if c.logID != log.entry.id || upTo < c.fed {
             view.feed(text: "\u{1B}c") // full reset
             view.resize(cols: log.entry.header.cols, rows: log.entry.header.rows)

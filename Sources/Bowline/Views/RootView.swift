@@ -379,9 +379,9 @@ private struct TerminalHost: NSViewRepresentable {
     func updateNSView(_ container: NSView, context: Context) {
         let font = terminalFont(family: fontFamily, size: fontSize)
         if view.font != font { view.font = font }
-        if view.appliedTheme != theme.name {
+        if view.appliedTheme != theme {
             theme.apply(to: view)
-            view.appliedTheme = theme.name
+            view.appliedTheme = theme
         }
         let cursor = "\(cursorStyle)-\(cursorBlink)"
         if view.appliedCursor != cursor {

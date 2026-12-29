@@ -4,7 +4,9 @@ import SwiftTerm
 
 /// A terminal palette. Bundled themes are the upstream palettes of each project (all MIT or similar), except Bowline's
 /// own: Bowline, Ormeggio, Laguna, Officina, Malva, Fosforo and Terracotta. The last six also bring their own bar.
-struct TerminalTheme: Identifiable {
+struct TerminalTheme: Identifiable, Equatable {
+    /// What settings and hosts store: the name, or a custom theme's key.
+    let id: String
     let name: String
     let background: UInt32
     let foreground: UInt32
@@ -15,17 +17,27 @@ struct TerminalTheme: Identifiable {
     /// The command bar under a terminal with this theme.
     let bar: BarPalette
 
-    var id: String { name }
-
     init(_ name: String, _ background: UInt32, _ foreground: UInt32, _ cursor: UInt32, _ selection: UInt32, _ ansi: [UInt32],
          bar: BarPalette? = nil) {
+        id = name
         self.name = name
         self.background = background
         self.foreground = foreground
         self.cursor = cursor
         self.selection = selection
         self.ansi = ansi
-        self.bar = bar ?? BarPalette(background: background, foreground: foreground, blue: ansi[4], red: ansi[1])
+        self.bar = bar ?? BarPalette(background: background, foreground: foreground, accent: ansi[4], red: ansi[1])
+    }
+
+    init(_ custom: CustomTheme) {
+        id = custom.key
+        name = custom.name
+        background = custom.background
+        foreground = custom.foreground
+        cursor = custom.cursor
+        selection = custom.selection
+        ansi = custom.ansi
+        bar = custom.bar
     }
 
     @MainActor func apply(to view: TerminalView) {
@@ -39,12 +51,14 @@ struct TerminalTheme: Identifiable {
     static let defaultDark = "Bowline"
     static let defaultLight = "One Light"
 
-    static func named(_ name: String?) -> TerminalTheme? { all.first { $0.name == name } }
+    @MainActor static func named(_ id: String?) -> TerminalTheme? {
+        bundled.first { $0.id == id } ?? CustomThemes.shared.themes.first { $0.id == id }
+    }
 
     /// The theme a pane shows: the host's own pick, else `app`, the Settings choice for the current appearance.
-    static func shown(host: String?, app: String) -> TerminalTheme { named(host) ?? named(app) ?? all[0] }
+    @MainActor static func shown(host: String?, app: String) -> TerminalTheme { named(host) ?? named(app) ?? bundled[0] }
 
-    static let all: [TerminalTheme] = [
+    static let bundled: [TerminalTheme] = [
         .init("Bowline", 0x15171C, 0xD6DAE1, 0xE8B04B, 0x34405A, [
             0x1E2128, 0xD9706B, 0x8FBF7F, 0xE2B866, 0x6FA3D9, 0xB48ED6, 0x67B8B0, 0xC5CAD3,
             0x5A6170, 0xEB8580, 0xA6D394, 0xEFCB84, 0x8DB8E6, 0xC9A6E4, 0x86CEC6, 0xEEF0F4]),
@@ -154,6 +168,12 @@ struct TerminalTheme: Identifiable {
 }
 
 extension NSColor {
+    /// 0xRRGGBB in sRGB, clipped to it; `nil` for a colour that has no such form (a pattern).
+    var hex: UInt32? {
+        guard let c = usingColorSpace(.sRGB) else { return nil }
+        return [c.redComponent, c.greenComponent, c.blueComponent].reduce(0) { $0 << 8 | UInt32((min(max($1, 0), 1) * 255).rounded()) }
+    }
+
     convenience init(hex: UInt32) {
         self.init(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
                   blue: CGFloat(hex & 0xFF) / 255, alpha: 1)

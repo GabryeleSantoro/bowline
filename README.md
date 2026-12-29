@@ -46,7 +46,7 @@ Milestone 3 (Terminal power) is done:
 - Broadcast input to every pane in a tab (⌘B), Ctrl keys and pastes included
 - A command palette (⌘K) for hosts, tabs and actions, plus a tab jump (⌘J)
 - Find in the terminal (⌘F, ⌘G)
-- 27 themes with separate light and dark picks and a command bar that matches the terminal, a theme per host or group, any installed monospaced font, zoom (⌘+ / ⌘− / ⌘0)
+- 27 themes with separate light and dark picks and a command bar that matches the terminal, your own themes (Settings → Theme → New Theme…), a theme per host or group, any installed monospaced font, zoom (⌘+ / ⌘− / ⌘0)
 - Tabs you can drag to reorder and rename, a right-click menu, cursor style, Option as Meta, and a confirm before pasting more than 5 lines
 - Any menu shortcut can be rebound in System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts
 

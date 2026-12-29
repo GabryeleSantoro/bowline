@@ -112,8 +112,8 @@ private struct CredentialFields: View {
             }
         }
         Picker("Theme", selection: $settings.themeName) {
-            Text(inherited?.themeName.map { "\($0) (inherited)" } ?? "App default").tag(String?.none)
-            ForEach(TerminalTheme.all) { Text($0.name).tag(Optional($0.name)) }
+            Text(TerminalTheme.named(inherited?.themeName).map { "\($0.name) (inherited)" } ?? "App default").tag(String?.none)
+            ThemeOptions(picked: settings.themeName)
         }
     }
 

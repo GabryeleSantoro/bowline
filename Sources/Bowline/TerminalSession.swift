@@ -188,7 +188,7 @@ final class TermView: LocalProcessTerminalView {
         onData?(slice)
     }
     /// What `TerminalHost` last applied, so a SwiftUI update doesn't redo it (or undo an app's DECSCUSR cursor).
-    var appliedTheme = ""
+    var appliedTheme: TerminalTheme?
     var appliedCursor = ""
 
     /// Broadcast for keys (called by the key monitor in `AppModel.init`): the other panes get the same key event, so each

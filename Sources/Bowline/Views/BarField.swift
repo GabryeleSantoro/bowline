@@ -33,7 +33,7 @@ struct BarField: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: palette.fieldRadius)
+        let shape = RoundedRectangle(cornerRadius: palette.fieldRadius, style: .circular)  // the default curve breaks at half the height (pill)
         content
             .foregroundStyle(Color(hex: palette.text))
             .padding(.leading, palette.shape == .pill ? 12 : 9)

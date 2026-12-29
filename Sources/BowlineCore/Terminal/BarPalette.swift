@@ -2,7 +2,7 @@ import Foundation
 
 /// The command bar's look under one terminal theme: its colours (0xRRGGBB) and the shape of its field.
 public struct BarPalette: Equatable, Sendable {
-    public enum Shape: Sendable {
+    public enum Shape: String, Codable, CaseIterable, Sendable {
         case soft      // rounded box
         case pill      // fully round
         case square    // sharp corners, accent line under the field
@@ -26,13 +26,28 @@ public struct BarPalette: Equatable, Sendable {
         self.danger = danger
     }
 
-    /// For a theme without a bar of its own: tints of its background, its blue and its red, moved only as far as
+    /// For a theme without a bar of its own: tints of its background, an accent and its red, moved only as far as
     /// reading them needs (some palettes, such as Solarized, are too faint for small text).
-    public init(background: UInt32, foreground: UInt32, blue: UInt32, red: UInt32) {
-        let bar = RGB.mix(background, foreground, 0.12), field = RGB.mix(background, foreground, 0.05)
+    public init(_ shape: Shape = .soft, background: UInt32, foreground: UInt32, accent: UInt32, red: UInt32) {
+        if shape == .solid {
+            let ink: UInt32 = RGB.contrast(0xFFFFFF, accent) >= RGB.contrast(0, accent) ? 0xFFFFFF : 0
+            let field = RGB.mix(accent, 0xFFFFFF - ink, 0.18)  // away from the text, so that only gets clearer
+            self.init(shape, bar: accent, field: field, text: ink,
+                      secondary: RGB.readable(RGB.mix(ink, accent, 0.25), on: [accent, field], ratio: 4.5),
+                      accent: ink, onAccent: RGB.readable(accent, on: [ink], ratio: 4.5),
+                      danger: RGB.readable(red, on: [accent, field], ratio: 4.5))
+            return
+        }
+        var bar = shape == .floating ? background : RGB.mix(background, foreground, 0.12)
+        var field = shape == .bare ? bar : RGB.mix(background, foreground, shape == .floating ? 0.1 : 0.05)
+        // Around mid grey the tints can leave no ink that reads on both; one colour always has one (black or white).
+        if [0, 0xFFFFFF].allSatisfy({ min(RGB.contrast($0, bar), RGB.contrast($0, field)) < 4.5 }) {
+            bar = background
+            field = background
+        }
         let text = RGB.readable(foreground, on: [bar, field], ratio: 4.5)
-        let accent = RGB.readable(blue, on: [bar, field], ratio: 3)
-        self.init(.soft, bar: bar, field: field, text: text,
+        let accent = RGB.readable(accent, on: [bar, field], ratio: 3)
+        self.init(shape, bar: bar, field: field, text: text,
                   secondary: RGB.readable(RGB.mix(text, background, 0.3), on: [bar, field], ratio: 4.5),
                   accent: accent,
                   onAccent: RGB.contrast(0xFFFFFF, accent) >= RGB.contrast(0, accent) ? 0xFFFFFF : 0,

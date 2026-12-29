@@ -14,6 +14,10 @@ struct SettingsView: View {
     @AppStorage("autoReconnect") private var autoReconnect = true
     @AppStorage("restoreTabs") private var restoreTabs = true
     @AppStorage("recordLogs") private var recordLogs = false
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var addingTheme = false
+    @State private var editedTheme: CustomTheme?
+    @State private var deletedTheme: CustomTheme?
     @AppStorage(OpenWithMemory.key) private var openWithApps = Data()
 
     var body: some View {
@@ -46,10 +50,19 @@ struct SettingsView: View {
             Section {
                 themePicker("Dark appearance", $darkTheme)
                 themePicker("Light appearance", $lightTheme)
+                ForEach(CustomThemes.shared.list) { theme in
+                    LabeledContent(theme.name) {
+                        HStack {
+                            Button("Edit…") { editedTheme = theme }
+                            Button("Delete") { deletedTheme = theme }
+                        }
+                    }
+                }
+                Button("New Theme…") { addingTheme = true }
             } header: {
                 Text("Theme")
             } footer: {
-                Text("Hosts and groups can pick their own theme in their editor.").foregroundStyle(.secondary)
+                Text("Your own themes appear in the menus above. Hosts and groups can pick their own theme in their editor.").foregroundStyle(.secondary)
             }
             Section {
                 Toggle("Autocomplete suggestions (off lasts until quit)", isOn: Binding(get: { model.gate.isActive() },
@@ -89,6 +102,16 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 460)
         .padding()
+        .sheet(isPresented: $addingTheme) {
+            ThemeEditor(new: TerminalTheme.shown(host: nil, app: colorScheme == .dark ? darkTheme : lightTheme))
+        }
+        .sheet(item: $editedTheme) { ThemeEditor(editing: $0) }
+        .confirmationDialog("Delete “\(deletedTheme?.name ?? "")”?", isPresented: Binding(get: { deletedTheme != nil }, set: { if !$0 { deletedTheme = nil } }),
+                            presenting: deletedTheme) { theme in
+            Button("Delete", role: .destructive) { CustomThemes.shared.delete(theme) }
+        } message: { _ in
+            Text("Hosts and groups that use it go back to the theme chosen in Settings.")
+        }
     }
 
     /// Writes through on every change, so a field left alone (the stored key) is never overwritten.
@@ -187,7 +210,7 @@ struct SettingsView: View {
 
     private func themePicker(_ title: String, _ selection: Binding<String>) -> some View {
         Picker(title, selection: selection) {
-            ForEach(TerminalTheme.all) { Text($0.name).tag($0.name) }
+            ThemeOptions(picked: selection.wrappedValue)
         }
     }
 }
