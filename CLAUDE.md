@@ -53,6 +53,12 @@ Key design points (need several files to see):
 
 ## Workflow
 
-- **Every task ends with a commit, pushed.** Commit when each task is done, then `git push`. No batching tasks into one commit.
-- **Version bump = tag, when a whole big task (milestone) is done.** Create annotated tag `v0.N.0` with message `"MN · <name>"` on the merge commit, then `git push --tags`. `scripts/bundle.sh` takes version from the latest `v*` tag, so no tag = stale "About Bowline". Milestones are developed on `worktree-mN-*` branches, merged `--no-ff` into `main`; after merge delete merged local+remote branches and worktrees.
+- **Every task ends with a commit and a version bump, not a push.** One commit per task, no batching. Never `git push` (commits or tags) unless the user asks.
+- **Version bump = annotated tag on the task's last commit**, one step up from the latest `v*` tag, sized by importance:
+  - **Patch** (`v0.7.0` → `v0.7.1`): any task short of a milestone: fix, docs, chore, refactor, small feature.
+  - **Minor** (`v0.N.0`): a whole milestone is done, manual checks included. N is the milestone number; tag the merge commit with message `"MN · <name>"`.
+  - **Major**: only when the user asks.
+
+  `git tag -a v0.7.1 -m "<what the task did>"`. `scripts/bundle.sh` takes the version from the latest `v*` tag, so no tag = stale "About Bowline".
+- Milestones are developed on `worktree-mN-*` branches, merged `--no-ff` into `main`; after merge delete merged local branches and worktrees (remote branches only when the user asks to push).
 - Update README milestone status and add `docs/superpowers/plans/<date>-bowline-mN-*.md` notes when a milestone ships.
