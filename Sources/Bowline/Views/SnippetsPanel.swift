@@ -95,6 +95,7 @@ struct SnippetEditor: View {
     let draft: SnippetDraft
     @State private var snippet: Snippet
     @State private var request = ""
+    @FocusState private var describing: Bool
     @State private var generating: Task<Void, Never>?
     @State private var aiError: String?
 
@@ -115,6 +116,7 @@ struct SnippetEditor: View {
                 if let client = model.commandPromptClient {
                     HStack {
                         TextField("Describe a snippet", text: $request, prompt: Text("Describe a snippet to generate"))
+                            .focused($describing)
                             .onSubmit { generate(client) }
                         if generating != nil {
                             ProgressView().controlSize(.small)
@@ -139,7 +141,7 @@ struct SnippetEditor: View {
                     model.upsert(snippet)
                     dismiss()
                 }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(describing ? nil : .defaultAction)  // Return there generates; it must not also save
                 .disabled(!snippet.isSavable)
             }
             .padding()
