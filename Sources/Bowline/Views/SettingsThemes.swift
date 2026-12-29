@@ -63,8 +63,9 @@ struct ThemeSettings: View {
                 ForEach(CustomThemes.shared.list) { theme in
                     card(TerminalTheme(theme)).overlay(alignment: .topTrailing) {
                         Menu {
-                            Button("Edit…") { editedTheme = theme }
-                            Button("Delete…", role: .destructive) { deletedTheme = theme }
+                            Button("Edit…", systemImage: "slider.horizontal.3") { editedTheme = theme }
+                            Divider()
+                            Button("Delete…", systemImage: "trash", role: .destructive) { deletedTheme = theme }
                         } label: {
                             Image(systemName: "ellipsis").frame(width: 22, height: 18).background(.regularMaterial, in: Capsule())
                         }

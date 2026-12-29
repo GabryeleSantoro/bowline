@@ -4,6 +4,7 @@ import SwiftUI
 struct AISettingsPane: View {
     @Environment(AppModel.self) private var model
     @State private var tuning = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Writes through on every change, so a field left alone (the stored key) is never overwritten.
     private var ai: Binding<AISettings> {
@@ -69,21 +70,52 @@ struct AISettingsPane: View {
                 }
             }
             Section {
-                DisclosureGroup("Model tuning", isExpanded: $tuning) {
+                // Not a DisclosureGroup: with an icon label it squeezes its rows together.
+                Button { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { tuning.toggle() } } label: {
+                    HStack {
+                        SettingLabel("Model tuning", "Effort, temperature, length and routing", icon: "slider.horizontal.3")
+                        Spacer()
+                        Image(systemName: "chevron.right").fontWeight(.semibold).foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(tuning ? 90 : 0)).accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(tuning ? "Expanded" : "Collapsed")
+                if tuning {
                     Picker("Reasoning effort", selection: ai.reasoningEffort) {
                         Text("Default").tag(ReasoningEffort?.none)
                         ForEach(ReasoningEffort.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
                     }
-                    TextField("Temperature", value: ai.temperature, format: .number, prompt: Text("Default (0 to 2)"))
+                    .pickerStyle(.segmented)
+                    LabeledContent("Temperature") {
+                        if let temperature = settings.temperature {
+                            HStack(spacing: 8) {
+                                Text("Precise").font(.caption).foregroundStyle(.secondary)
+                                Slider(value: Binding(get: { temperature }, set: { ai.wrappedValue.temperature = ($0 * 10).rounded() / 10 }), in: 0...2)
+                                    .labelsHidden().frame(width: 130).accessibilityLabel("Temperature")
+                                Text("Varied").font(.caption).foregroundStyle(.secondary)
+                                Text(temperature, format: .number.precision(.fractionLength(1...2))).monospacedDigit().frame(width: 34, alignment: .trailing)
+                                Button("Use default", systemImage: "arrow.uturn.backward") { ai.wrappedValue.temperature = nil }
+                                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Use the model's default")
+                            }
+                        } else {
+                            HStack(spacing: 8) {
+                                Text("Default").foregroundStyle(.secondary)
+                                Button("Set…") { ai.wrappedValue.temperature = 1 }
+                            }
+                        }
+                    }
                     TextField("Max output tokens", value: ai.maxTokens, format: .number.grouping(.never), prompt: Text("Default"))
                     if settings.preset == .openRouter {
-                        TextField("Preferred providers", text: Binding(get: { settings.providerOrder ?? "" },
-                                                                       set: { ai.wrappedValue.providerOrder = $0.isEmpty ? nil : $0 }),
-                                  prompt: Text("e.g. anthropic, openai"))
                         Picker("Provider ranking", selection: ai.providerSort) {
                             Text("Default").tag(ProviderSort?.none)
                             ForEach(ProviderSort.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
                         }
+                        .pickerStyle(.segmented)
+                        TextField("Preferred providers", text: Binding(get: { settings.providerOrder ?? "" },
+                                                                       set: { ai.wrappedValue.providerOrder = $0.isEmpty ? nil : $0 }),
+                                  prompt: Text("e.g. anthropic, openai"))
                     }
                 }
             }

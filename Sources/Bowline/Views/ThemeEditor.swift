@@ -23,18 +23,42 @@ extension BarPalette.Shape {
     }
 }
 
-/// The choices of a theme menu. `picked` is listed even when its theme is gone, or the menu would show nothing.
+/// The choices of a theme menu, each with its colors. `picked` is listed even when its theme is gone, or the menu would show nothing.
 struct ThemeOptions: View {
     let picked: String?
 
     var body: some View {
-        ForEach(TerminalTheme.bundled) { Text($0.name).tag($0.id).tag(Optional($0.id)) }
-        if !CustomThemes.shared.themes.isEmpty {
-            Section("Custom") {
-                ForEach(CustomThemes.shared.themes) { Text($0.name).tag($0.id).tag(Optional($0.id)) }
-            }
-        }
+        Section("Dark") { options(TerminalTheme.bundled.filter(\.isDark)) }
+        Section("Light") { options(TerminalTheme.bundled.filter { !$0.isDark }) }
+        if !CustomThemes.shared.themes.isEmpty { Section("Your themes") { options(CustomThemes.shared.themes) } }
         if let picked, TerminalTheme.named(picked) == nil { Text("Deleted theme").tag(picked).tag(Optional(picked)) }
+    }
+
+    private func options(_ themes: [TerminalTheme]) -> some View {
+        ForEach(themes) { theme in
+            Label { Text(theme.name) } icon: { Image(nsImage: theme.swatch) }
+                .labelStyle(.titleAndIcon)
+                .tag(theme.id).tag(Optional(theme.id))
+        }
+    }
+}
+
+extension TerminalTheme {
+    /// Background, red, green and blue as a menu icon. An image, since a menu item can't draw views.
+    var swatch: NSImage {
+        let colors = [background, ansi[1], ansi[2], ansi[4]]
+        return NSImage(size: NSSize(width: 30, height: 14), flipped: false) { rect in
+            let box = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
+            NSColor(hex: colors[0]).setFill()
+            box.fill()
+            NSColor.gray.withAlphaComponent(0.6).setStroke()
+            box.stroke()
+            for i in 1...3 {
+                NSColor(hex: colors[i]).setFill()
+                NSBezierPath(ovalIn: NSRect(x: CGFloat(i) * 8 - 4, y: 4, width: 6, height: 6)).fill()
+            }
+            return true
+        }
     }
 }
 
@@ -69,11 +93,11 @@ struct ThemeEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             SheetTitle(isNew ? "New theme" : "Edit theme", subtitle: nil)
-            ThemePreview(theme: theme).padding(.horizontal, 20)
+            ThemePreview(theme: theme).padding(.horizontal, 20).padding(.vertical, 12)
             Form {
                 Section {
                     TextField("Name", text: $theme.name, prompt: Text("My theme"))
-                    if nameTaken { Text("Another theme has this name").font(.caption).foregroundStyle(.red) }
+                    if nameTaken { Label("Another theme has this name", systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.red) }
                     if isNew {
                         Picker("Start from", selection: $base) { ThemeOptions(picked: base) }
                             .onChange(of: base) {
@@ -83,34 +107,34 @@ struct ThemeEditor: View {
                     }
                 }
                 Section("Terminal") {
-                    well("Background", $theme.background)
-                    well("Text", $theme.foreground)
+                    HStack(alignment: .top) {
+                        swatch("Background", $theme.background)
+                        swatch("Text", $theme.foreground)
+                        swatch("Cursor", $theme.cursor)
+                        swatch("Selection", $theme.selection)
+                    }
                     if RGB.contrast(theme.foreground, theme.background) < 4.5 {
-                        Label("This text is hard to read on this background", systemImage: "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Label("This text is hard to read on this background", systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout).foregroundStyle(.orange)
                     }
-                    well("Cursor", $theme.cursor)
-                    well("Selection", $theme.selection)
                 }
-                Section {
-                    Picker("Style", selection: $theme.shape) {
-                        ForEach(BarPalette.Shape.allCases, id: \.self) { Text($0.title).tag($0) }
+                Section("Palette") {
+                    Grid(horizontalSpacing: 4, verticalSpacing: 8) {
+                        GridRow {
+                            Text("")
+                            ForEach(Self.ansiNames, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity) }
+                        }
+                        ansiRow("Normal", 0)
+                        ansiRow("Bright", 8)
                     }
-                    well("Accent", $theme.accent)
-                } header: {
-                    Text("Command bar")
-                } footer: {
-                    Text("Its other colors come from the terminal's, adjusted to stay readable.").foregroundStyle(.secondary)
                 }
-                Section("ANSI colors (normal, bright)") {
-                    ForEach(0..<8, id: \.self) { i in
-                        LabeledContent(Self.ansiNames[i]) {
-                            HStack {
-                                well(Self.ansiNames[i], $theme.ansi[i]).labelsHidden()
-                                well("Bright \(Self.ansiNames[i].lowercased())", $theme.ansi[i + 8]).labelsHidden()
-                            }
+                Section("Command bar") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                        ForEach(BarPalette.Shape.allCases, id: \.self) { shape in
+                            ChoiceTile(title: shape.title, selected: theme.shape == shape) { barSample(shape) } action: { theme.shape = shape }
                         }
                     }
+                    well("Accent", $theme.accent)
                 }
             }
             .formStyle(.grouped)
@@ -127,9 +151,49 @@ struct ThemeEditor: View {
             }
             .padding()
         }
-        .frame(width: 460, height: 640)
+        .frame(width: 600, height: 700)
         // The system color panel would stay open, tied to a sheet that is gone.
         .onDisappear { if NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.close() } }
+    }
+
+    /// A color over its name, for a row of them.
+    private func swatch(_ title: String, _ color: Binding<UInt32>) -> some View {
+        VStack(spacing: 5) {
+            well(title, color).labelsHidden()
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func ansiRow(_ title: String, _ offset: Int) -> some View {
+        GridRow {
+            Text(title).font(.caption).foregroundStyle(.secondary).gridColumnAlignment(.leading)
+            ForEach(0..<8, id: \.self) { i in
+                well("\(title) \(Self.ansiNames[i].lowercased())", $theme.ansi[i + offset]).labelsHidden()
+            }
+        }
+    }
+
+    /// The bar this theme would have in another shape.
+    private func barSample(_ shape: BarPalette.Shape) -> some View {
+        var other = theme
+        other.shape = shape
+        let bar = other.bar
+        let field = RoundedRectangle(cornerRadius: min(bar.fieldRadius, 8), style: .circular)
+        return HStack(spacing: 5) {
+            field.fill(Color(hex: bar.field))
+                .overlay { if shape != .bare, shape != .square { field.strokeBorder(Color(hex: bar.text).opacity(0.3)) } }
+                .overlay(alignment: .bottom) { if shape == .square { Color(hex: bar.accent).frame(height: 1.5) } }
+                .overlay(alignment: .leading) {
+                    Text("ls").font(.system(size: 9, design: .monospaced)).foregroundStyle(Color(hex: bar.text)).padding(.leading, 6)
+                }
+                .frame(height: 16)
+            RoundedRectangle(cornerRadius: shape == .square || shape == .bare ? 2 : 6).fill(Color(hex: bar.accent)).frame(width: 12, height: 12)
+        }
+        .padding(.horizontal, 6)
+        .frame(width: 120, height: 26)
+        .background(Color(hex: bar.bar), in: RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
     }
 
     private func well(_ title: String, _ color: Binding<UInt32>) -> some View {

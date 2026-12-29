@@ -90,6 +90,7 @@ struct TerminalSettings: View {
     @AppStorage("cursorStyle") private var cursorStyle = "block"
     @AppStorage("cursorBlink") private var cursorBlink = true
     @AppStorage("optionAsMeta") private var optionAsMeta = false
+    @State private var choosingFont = false
     @AppStorage("darkTheme") private var darkTheme = TerminalTheme.defaultDark
     @AppStorage("lightTheme") private var lightTheme = TerminalTheme.defaultLight
     @Environment(\.colorScheme) private var colorScheme
@@ -110,9 +111,14 @@ struct TerminalSettings: View {
                 .accessibilityHidden(true)
             Form {
                 Section("Text") {
-                    Picker("Font", selection: $fontFamily) {
-                        Text("SF Mono").tag("")
-                        ForEach(monospacedFamilies, id: \.self) { Text($0).tag($0) }
+                    LabeledContent("Font") {
+                        Button { choosingFont = true } label: {
+                            HStack(spacing: 6) {
+                                Text(fontFamily.isEmpty ? "SF Mono" : fontFamily)
+                                Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+                            }
+                        }
+                        .popover(isPresented: $choosingFont, arrowEdge: .bottom) { FontList(family: $fontFamily) }
                     }
                     LabeledContent("Size") {
                         HStack(spacing: 8) {
@@ -148,6 +154,36 @@ struct TerminalSettings: View {
         ChoiceTile(title: title, selected: cursorStyle == style) {
             CursorShape(style: style, color: .primary, size: CGSize(width: 11, height: 22))
         } action: { cursorStyle = style }
+    }
+}
+
+/// The installed monospaced fonts, each in its own letters.
+struct FontList: View {
+    @Binding var family: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            List(selection: Binding(get: { family }, set: { if let pick = $0 { family = pick } })) {
+                ForEach([""] + monospacedFamilies, id: \.self) { name in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(name.isEmpty ? "SF Mono" : name).font(.caption).opacity(0.75)
+                            Text("ssh web-01 {0O 1lI}").font(Font(terminalFont(family: name, size: 14))).lineLimit(1)
+                        }
+                        Spacer()
+                        if name == family { Image(systemName: "checkmark").fontWeight(.semibold) }
+                    }
+                    .padding(.vertical, 3)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(name.isEmpty ? "SF Mono" : name)
+                    .tag(name)
+                }
+            }
+            .onAppear { scroll.scrollTo(family, anchor: .center) }
+        }
+        .onKeyPress(.return) { dismiss(); return .handled }
+        .frame(width: 280, height: 320)
     }
 }
 
