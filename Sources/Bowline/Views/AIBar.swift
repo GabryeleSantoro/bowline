@@ -8,6 +8,7 @@ struct AIBar: View {
     @Bindable var chat: AIChat
     let session: TerminalSession
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(session: TerminalSession) {
         self.session = session
@@ -24,32 +25,15 @@ struct AIBar: View {
     var body: some View {
         HStack(spacing: 8) {
             if model.loadError != nil {
-                Text("Vault unavailable").foregroundStyle(.secondary)
+                Label("Vault unavailable", systemImage: "lock.trianglebadge.exclamationmark").foregroundStyle(.secondary)
                 Spacer()
             } else if !model.aiConfigured {
-                Text("Set up an AI provider to use this").foregroundStyle(.secondary)
+                Label("Set up an AI provider to use this", systemImage: "sparkles").foregroundStyle(.secondary)
                 Spacer()
                 SettingsLink { Text("Open Settings…") }
             } else {
-                Picker("Mode", selection: Binding(get: { chat.mode }, set: { chat.selectMode($0) })) {
-                    ForEach(AIMode.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
-                .disabled(!running)
-                // Rebuilt when the confirmation opens or closes: a Full that wasn't confirmed must not stay shown.
-                .id(chat.confirmingFull)
-                .help("Ask: every command waits for you. Safe: read-only commands run on their own, and their output goes to the model provider. Full access: nothing asks.")
-                // Holds the bar's height; the field grows upward over the terminal, which must not resize while typing.
-                Color.clear.overlay(alignment: .bottom) { field }
-                if chat.busy {
-                    Button("Stop") { model.aiStop(session) }.help("Stop the AI; a command it is running gets Ctrl-C")
-                } else {
-                    Button("Send", action: send)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!canSend)
-                        .help("Return sends, Shift-Return starts a new line")
-                }
+                // Holds the bar's height; the composer grows upward over the terminal, which must not resize while typing.
+                Color.clear.overlay(alignment: .bottom) { composer }
             }
         }
         .onAppear { focused = true }
@@ -59,6 +43,93 @@ struct AIBar: View {
         // This terminal's chat was turned to (or its terminal reconnected, or a provider was set up): the default mode applies, once.
         .onChange(of: running && model.aiConfigured ? session.id : nil, initial: true) {
             if running, model.aiConfigured { chat.open(defaultMode: model.vault.ai?.defaultMode ?? .ask) }
+        }
+    }
+
+    /// One surface: status glyph, field, mode, send. The controls stay on the last line as the field grows.
+    private var composer: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            Image(systemName: "sparkles")
+                .foregroundStyle(chat.busy || focused ? Color.accentColor : .secondary)
+                .symbolEffect(.pulse, isActive: chat.busy && !reduceMotion)
+                .frame(height: Self.controlHeight)
+                .accessibilityHidden(true)
+            field
+                .padding(.vertical, 3)
+                .frame(minHeight: Self.controlHeight)
+            modeMenu
+            actionButton
+        }
+        .padding(.leading, 9)
+        .padding([.vertical, .trailing], 3)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Color(nsColor: .textBackgroundColor), in: shape)
+        .overlay(shape.strokeBorder(borderColor, lineWidth: focused || chat.mode == .full ? 1.5 : 1).allowsHitTesting(false))
+        .contentShape(shape)
+        .onTapGesture { focused = true }  // the padding belongs to the field
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: focused)
+        .padding(.bottom, 4)
+    }
+
+    private static let controlHeight: CGFloat = 22
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12) }  // the chat card's radius
+
+    private var borderColor: Color {
+        if chat.mode == .full { return .red.opacity(0.8) }
+        return focused ? .accentColor.opacity(0.7) : Color(nsColor: .separatorColor)
+    }
+
+    private var modeMenu: some View {
+        Menu {
+            Picker("Mode", selection: Binding(get: { chat.mode }, set: { chat.selectMode($0) })) {
+                ForEach(AIMode.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: modeIcon)
+                Text(chat.mode.title)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).opacity(0.6)
+            }
+            .font(.callout.weight(.medium))
+            .foregroundStyle(chat.mode == .full ? Color.red : .primary)
+            .padding(.horizontal, 8)
+            .frame(height: Self.controlHeight)
+            .background((chat.mode == .full ? Color.red : .primary).opacity(0.08), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(!running)
+        // Rebuilt when the confirmation opens or closes: a Full that wasn't confirmed must not stay shown.
+        .id(chat.confirmingFull)
+        .accessibilityLabel("Mode: \(chat.mode.title)")
+        .help("Ask: every command waits for you. Safe: read-only commands run on their own, and their output goes to the model provider. Full access: nothing asks.")
+    }
+
+    private var modeIcon: String {
+        switch chat.mode {
+        case .ask: "hand.raised"
+        case .safe: "checkmark.shield"
+        case .full: "exclamationmark.octagon.fill"
+        }
+    }
+
+    @ViewBuilder private var actionButton: some View {
+        if chat.busy {
+            Button { model.aiStop(session) } label: { Image(systemName: "stop.fill").font(.system(size: 9, weight: .bold)) }
+                .buttonStyle(RoundButton(fill: .primary, glyph: Color(nsColor: .textBackgroundColor)))
+                .accessibilityLabel("Stop")
+                .help("Stop the AI; a command it is running gets Ctrl-C")
+        } else {
+            Button(action: send) { Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)) }
+                .buttonStyle(RoundButton(fill: .accentColor, glyph: .white))
+                .disabled(!canSend)
+                .accessibilityLabel("Send")
+                .help("Return sends, Shift-Return starts a new line")
         }
     }
 
@@ -82,12 +153,6 @@ struct AIBar: View {
                 model.showCommandBar = false  // gives the pane focus back
                 return .handled
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .fixedSize(horizontal: false, vertical: true)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
-            .padding(.bottom, 5)
     }
 
     private func send() {
@@ -96,5 +161,20 @@ struct AIBar: View {
         chat.draft = ""
         chat.hidden = false
         model.aiSend(text, in: session)
+    }
+}
+
+private struct RoundButton: ButtonStyle {
+    let fill: Color
+    let glyph: Color
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(enabled ? glyph : .secondary)
+            .frame(width: 22, height: 22)
+            .background(enabled ? fill : .primary.opacity(0.08), in: Circle())
+            .contentShape(Circle())
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
