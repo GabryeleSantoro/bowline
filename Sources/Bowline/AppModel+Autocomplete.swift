@@ -6,20 +6,17 @@ import Foundation
 extension AppModel {
     var historyURL: URL { paths.support.appending(path: "history.sealed") }
 
-    /// Missing file → empty. Corrupt file → empty, and the bad file is kept as `.corrupt` so it is never overwritten.
     func loadHistory(key: SymmetricKey) {
-        guard let data = try? Data(contentsOf: historyURL) else { return }
         do {
-            history = try HistoryStore.open(data, key: key)
+            history = try HistoryStore.load(from: historyURL, key: key)
         } catch {
-            let bad = historyURL.appendingPathExtension("corrupt")
-            try? FileManager.default.removeItem(at: bad)
-            try? FileManager.default.moveItem(at: historyURL, to: bad)
+            historyReadOnly = true
+            saveError = "Command history could not be read, so new commands won't be saved: \(error.localizedDescription)"
         }
     }
 
     func saveHistory() {
-        guard let key = logKey else { return }
+        guard let key = logKey, !historyReadOnly else { return }
         do {
             try history.seal(key: key).write(to: historyURL, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: historyURL.path)

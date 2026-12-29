@@ -101,6 +101,8 @@ final class AppModel {
     /// Pane and time of the last bar-sent `sudo` command: the only time the fill chip may show. Holds no secret.
     var sudoArm = SudoArm()
     var history = HistoryStore()
+    /// `history.sealed` exists but could not be read: never save over it.
+    @ObservationIgnored var historyReadOnly = false
     var gate = AutocompleteGate(disabledUntil: AppModel.storedDisabledUntil())
     /// Text for the command bar to pick up (History tab, Paste into bar).
     var barDraft: String?

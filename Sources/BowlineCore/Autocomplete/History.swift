@@ -81,4 +81,17 @@ public struct HistoryStore: Codable, Equatable, Sendable {
             throw VaultError.corrupt
         }
     }
+
+    /// Missing file → empty. Undecryptable file → moved to `<name>.corrupt`, empty. Throws when the file exists but can't
+    /// be read or moved: the caller must then not save, or it would replace real history.
+    public static func load(from url: URL, key: SymmetricKey) throws -> HistoryStore {
+        let data: Data
+        do { data = try Data(contentsOf: url) } catch CocoaError.fileReadNoSuchFile { return HistoryStore() }
+        do { return try open(data, key: key) } catch {
+            let bad = url.appendingPathExtension("corrupt")
+            try? FileManager.default.removeItem(at: bad)
+            try FileManager.default.moveItem(at: url, to: bad)
+            return HistoryStore()
+        }
+    }
 }

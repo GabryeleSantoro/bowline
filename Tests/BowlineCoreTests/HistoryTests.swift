@@ -129,4 +129,30 @@ final class HistoryTests: XCTestCase {
         let d = h.entries(scope: "s").map(\.lastUsed)
         XCTAssertEqual(d, [Date(timeIntervalSince1970: 2), Date(timeIntervalSince1970: 1), Date(timeIntervalSince1970: 0)])
     }
+
+    func testLoadKeepsFilesItCannotUse() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appending(path: "history.sealed"), bad = url.appendingPathExtension("corrupt")
+        let key = SymmetricKey(size: .bits256)
+        XCTAssertEqual(try HistoryStore.load(from: url, key: key), HistoryStore())
+
+        var h = HistoryStore()
+        h.record("ls", scope: "a")
+        let sealed = try h.seal(key: key)
+        try sealed.write(to: url)
+        XCTAssertEqual(try HistoryStore.load(from: url, key: key), h)
+
+        // Unreadable: throws and stays put, so the caller knows not to save over it.
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        XCTAssertThrowsError(try HistoryStore.load(from: url, key: key))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        XCTAssertEqual(try Data(contentsOf: url), sealed)
+
+        // Undecryptable: moved aside, not lost.
+        XCTAssertEqual(try HistoryStore.load(from: url, key: SymmetricKey(size: .bits256)), HistoryStore())
+        XCTAssertEqual(try Data(contentsOf: bad), sealed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
 }
