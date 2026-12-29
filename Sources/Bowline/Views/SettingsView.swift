@@ -190,7 +190,7 @@ struct SettingsView: View {
     private func modeHelp(_ m: AIMode) -> String {
         switch m {
         case .ask: "Every command needs your approval before it runs."
-        case .safe: "Read-only commands run on their own; anything else asks first."
+        case .safe: "Commands that only list or show system facts run on their own. Reading files, and anything else, asks first."
         case .full: "Commands run without asking. Confirmed once per chat."
         }
     }
