@@ -12,7 +12,7 @@ Bowline: native macOS (15+) SSH client, Termius-style. Swift 6.2, SwiftPM, one e
 swift run Bowline                              # run from source
 swift test                                     # all tests (spawns throwaway local sshd, ssh-agent, sftp-server)
 swift test --filter ChainTests                 # one test class
-swift test --filter ChainTests/testName        # one test
+swift test --filter twoHopChainReachesHost     # one test, by function name
 scripts/e2e-askpass.sh                         # real ssh → askpass → broker e2e
 scripts/bundle.sh release                      # → build/Bowline.app (ad-hoc signed; stamps version from latest tag)
 ```
@@ -35,7 +35,21 @@ Key design points (need several files to see):
 - **Vault** is ChaChaPoly-sealed JSON (`vault.sealed` + `.bak`), key in Keychain. Holds hosts, groups, keys, identities, passwords, forward rules, AI API key. Settings inherit down the group tree via the resolver.
 - **Private ssh-agent** per app run; ssh sees only public keys.
 - **AI agent (M7).** `BowlineCore/AI`: `AIChat` (one chat's state and rules; each `TerminalSession` owns one), `AgentLoop`, `Chat`, `AISettings`, `ShellPolicy` (Ask/Safe/Full), `CommandWrap` (wraps commands with markers so output/exit code can be read back from the terminal). UI: `AIChatCard` floats over the pane, `AIBar` is the command bar's AI mode. `Bowline/AI`: `TerminalExecutor` types into a real pane; `URLSessionChatClient` talks OpenAI-compatible APIs. Supports bash/zsh/sh only, not fish. Full access has no deny list by design.
-- Runtime state under `~/.bowline/run/` (sockets, per-session configs); persisted state under `~/Library/Application Support/Bowline/`.
+- Runtime state under `~/.bowline/run/` (sockets, per-session configs); persisted state under `~/Library/Application Support/Bowline/`. These paths and the Keychain item are fixed, so `swift run Bowline` opens the user's real vault.
+
+## Invariants (security-relevant)
+
+- **Secrets never go in argv, the environment or a plaintext file.** Tools get them through stdin (`Tool.run(stdin:)`) or the askpass socket. `BOWLINE_ASKPASS_TOKEN` only identifies a session.
+- **Validate everything interpolated into ssh_config** (`SSHConfig.validAddress`, `isValidUsername`, `proxyCommand`): a newline or `%` could inject directives. New fields need the same check plus a rejection test.
+- **Child environments are allow-listed** (`Launch.baseEnvironment`). Never pass the app's environment through.
+- **Old vaults must keep loading.** New `ConnectionSettings` fields are Optional (`nil` = inherit; `jumpHostIDs == []` = connect directly). New `VaultData` arrays decode with `decodeIfPresent … ?? []`.
+- **Never overwrite a vault that failed to load.** `AppModel` sets `store` only after a successful load; keep that order.
+- **Unix socket paths are capped at 103 bytes.** `RuntimePaths.make` falls back to `/tmp/bowline-<uid>`; tests should use short `/tmp` dirs.
+
+## Conventions
+
+- Only `BowlineCore` has tests, so put testable logic there.
+- `// ponytail: <ceiling>, <upgrade path>` marks a deliberate simplification with a known limit.
 
 ## Workflow
 
