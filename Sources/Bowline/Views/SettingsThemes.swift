@@ -1,10 +1,11 @@
 import BowlineCore
 import SwiftUI
 
-/// Pick the theme for each macOS appearance by its looks.
+/// The app's appearance, and the terminal theme for each one.
 struct ThemeSettings: View {
     @AppStorage("darkTheme") private var darkTheme = TerminalTheme.defaultDark
     @AppStorage("lightTheme") private var lightTheme = TerminalTheme.defaultLight
+    @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
     @Environment(\.colorScheme) private var colorScheme
     /// Which appearance the gallery picks for; the current one until the user says otherwise.
     @State private var picked: ColorScheme?
@@ -19,9 +20,22 @@ struct ThemeSettings: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                slotCard("When macOS is dark", icon: "moon.fill", .dark, darkShown)
-                slotCard("When macOS is light", icon: "sun.max.fill", .light, lightShown)
+            VStack(spacing: 16) {
+                Picker("Appearance", selection: $appearance) {
+                    Text("Match macOS").tag(AppAppearance.system)
+                    Text("Always light").tag(AppAppearance.light)
+                    Text("Always dark").tag(AppAppearance.dark)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .onChange(of: appearance) {
+                    appearance.apply()
+                    picked = nil  // the gallery follows to the appearance now showing
+                }
+                HStack(spacing: 14) {
+                    slotCard("In dark mode", icon: "moon.fill", .dark, darkShown)
+                    slotCard("In light mode", icon: "sun.max.fill", .light, lightShown)
+                }
             }
             .padding(20)
             Divider()

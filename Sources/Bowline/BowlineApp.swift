@@ -24,6 +24,9 @@ struct BowlineApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Before the first window shows, or it would flash in the other appearance.
+    func applicationWillFinishLaunching(_ notification: Notification) { AppAppearance.applySaved() }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Needed when run as a bare executable (`swift run`) rather than from the .app bundle.
         NSApp.setActivationPolicy(.regular)

@@ -170,6 +170,22 @@ struct TerminalTheme: Identifiable, Equatable {
     ]
 }
 
+/// Light or dark for the whole app, whatever macOS uses. Everything else, terminal themes included, follows from it.
+enum AppAppearance: String, CaseIterable {
+    case system, light, dark
+    static let key = "appearance"
+
+    @MainActor func apply() {
+        NSApp.appearance = switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+
+    @MainActor static func applySaved() { (UserDefaults.standard.string(forKey: key).flatMap(Self.init) ?? .system).apply() }
+}
+
 extension NSColor {
     /// 0xRRGGBB in sRGB, clipped to it; `nil` for a colour that has no such form (a pattern).
     var hex: UInt32? {

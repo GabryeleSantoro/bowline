@@ -7,7 +7,7 @@ struct SettingsView: View {
         TabView {
             GeneralSettings().frame(width: 580, height: 500).tabItem { Label("General", systemImage: "gearshape") }
             TerminalSettings().frame(width: 580, height: 690).tabItem { Label("Terminal", systemImage: "terminal") }
-            ThemeSettings().frame(width: 580, height: 620).tabItem { Label("Themes", systemImage: "paintpalette") }
+            ThemeSettings().frame(width: 580, height: 660).tabItem { Label("Themes", systemImage: "paintpalette") }
             AISettingsPane().frame(width: 580, height: 620).tabItem { Label("AI", systemImage: "sparkles") }
         }
     }
