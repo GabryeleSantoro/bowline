@@ -7,10 +7,12 @@ struct AIBar: View {
     @Environment(AppModel.self) private var model
     @Bindable var chat: AIChat
     let session: TerminalSession
+    let palette: BarPalette
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(session: TerminalSession) {
+    init(session: TerminalSession, palette: BarPalette) {
+        self.palette = palette
         self.session = session
         chat = session.chat
     }
@@ -25,10 +27,10 @@ struct AIBar: View {
     var body: some View {
         HStack(spacing: 8) {
             if model.loadError != nil {
-                Label("Vault unavailable", systemImage: "lock.trianglebadge.exclamationmark").foregroundStyle(.secondary)
+                Label("Vault unavailable", systemImage: "lock.trianglebadge.exclamationmark").foregroundStyle(Color(hex: palette.secondary))
                 Spacer()
             } else if !model.aiConfigured {
-                Label("Set up an AI provider to use this", systemImage: "sparkles").foregroundStyle(.secondary)
+                Label("Set up an AI provider to use this", systemImage: "sparkles").foregroundStyle(Color(hex: palette.secondary))
                 Spacer()
                 SettingsLink { Text("Open Settings…") }
             } else {
@@ -50,33 +52,17 @@ struct AIBar: View {
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
             Image(systemName: "sparkles")
-                .foregroundStyle(chat.busy || focused ? Color.accentColor : .secondary)
+                .foregroundStyle(Color(hex: chat.busy || focused ? palette.accent : palette.secondary))
                 .symbolEffect(.pulse, isActive: chat.busy && !reduceMotion)
-                .frame(height: Self.controlHeight)
+                .frame(height: BarField.controlHeight)
                 .accessibilityHidden(true)
             field
                 .padding(.vertical, 3)
-                .frame(minHeight: Self.controlHeight)
+                .frame(minHeight: BarField.controlHeight)
             modeMenu
             actionButton
         }
-        .padding(.leading, 9)
-        .padding([.vertical, .trailing], 3)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(Color(nsColor: .textBackgroundColor), in: shape)
-        .overlay(shape.strokeBorder(borderColor, lineWidth: focused || chat.mode == .full ? 1.5 : 1).allowsHitTesting(false))
-        .contentShape(shape)
-        .onTapGesture { focused = true }  // the padding belongs to the field
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: focused)
-        .padding(.bottom, 4)
-    }
-
-    private static let controlHeight: CGFloat = 22
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12) }  // the chat card's radius
-
-    private var borderColor: Color {
-        if chat.mode == .full { return .red.opacity(0.8) }
-        return focused ? .accentColor.opacity(0.7) : Color(nsColor: .separatorColor)
+        .modifier(BarField(palette: palette, focused: focused, danger: chat.mode == .full) { focused = true })
     }
 
     private var modeMenu: some View {
@@ -87,22 +73,9 @@ struct AIBar: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: modeIcon)
-                Text(chat.mode.title)
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).opacity(0.6)
-            }
-            .font(.callout.weight(.medium))
-            .foregroundStyle(chat.mode == .full ? Color.red : .primary)
-            .padding(.horizontal, 8)
-            .frame(height: Self.controlHeight)
-            .background((chat.mode == .full ? Color.red : .primary).opacity(0.08), in: Capsule())
-            .contentShape(Capsule())
+            BarMenuLabel(palette: palette, title: chat.mode.title, icon: modeIcon, danger: chat.mode == .full)
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .barMenu()
         .disabled(!running)
         // Rebuilt when the confirmation opens or closes: a Full that wasn't confirmed must not stay shown.
         .id(chat.confirmingFull)
@@ -121,12 +94,12 @@ struct AIBar: View {
     @ViewBuilder private var actionButton: some View {
         if chat.busy {
             Button { model.aiStop(session) } label: { Image(systemName: "stop.fill").font(.system(size: 9, weight: .bold)) }
-                .buttonStyle(RoundButton(fill: .primary, glyph: Color(nsColor: .textBackgroundColor)))
+                .buttonStyle(BarButton(palette: palette, fill: palette.text, glyph: palette.field))
                 .accessibilityLabel("Stop")
                 .help("Stop the AI; a command it is running gets Ctrl-C")
         } else {
             Button(action: send) { Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)) }
-                .buttonStyle(RoundButton(fill: .accentColor, glyph: .white))
+                .buttonStyle(BarButton(palette: palette, fill: palette.accent, glyph: palette.onAccent))
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
                 .help("Return sends, Shift-Return starts a new line")
@@ -136,6 +109,7 @@ struct AIBar: View {
     private var field: some View {
         TextField("Ask the AI on \(model.aiLabel(session))", text: $chat.draft, axis: .vertical)
             .textFieldStyle(.plain)
+            .fontDesign(palette.shape == .bare ? .monospaced : nil)
             .lineLimit(1...(model.aiApprovalShowing ? 1 : 6))  // grown, it would cover the approval's buttons
             .focused($focused)
             .onKeyPress(.return, phases: .down) { press in
@@ -161,20 +135,5 @@ struct AIBar: View {
         chat.draft = ""
         chat.hidden = false
         model.aiSend(text, in: session)
-    }
-}
-
-private struct RoundButton: ButtonStyle {
-    let fill: Color
-    let glyph: Color
-    @Environment(\.isEnabled) private var enabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(enabled ? glyph : .secondary)
-            .frame(width: 22, height: 22)
-            .background(enabled ? fill : .primary.opacity(0.08), in: Circle())
-            .contentShape(Circle())
-            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

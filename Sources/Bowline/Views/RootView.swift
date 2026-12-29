@@ -303,8 +303,7 @@ struct TerminalPane: View {
     var broadcasting = false
 
     var body: some View {
-        let theme = TerminalTheme.named(session.themeName)
-            ?? TerminalTheme.named(colorScheme == .dark ? darkTheme : lightTheme) ?? TerminalTheme.all[0]
+        let theme = TerminalTheme.shown(host: session.themeName, app: colorScheme == .dark ? darkTheme : lightTheme)
         TerminalHost(view: session.view, isActive: isActive, theme: theme)
             .padding(.horizontal, 10)
             .padding(.vertical, 8)

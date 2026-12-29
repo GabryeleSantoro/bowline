@@ -14,6 +14,9 @@ struct CommandBar: View {
     /// Path completions and the exact text they were made for; shown only while the bar still holds that text.
     @State private var paths = PathResult(text: "", list: [])
     @FocusState private var focused: Bool
+    @AppStorage("darkTheme") private var darkTheme = TerminalTheme.defaultDark
+    @AppStorage("lightTheme") private var lightTheme = TerminalTheme.defaultLight
+    @Environment(\.colorScheme) private var colorScheme
     /// Text-to-command: the bar holds a description instead of a command until Enter.
     @State private var prompting = false
     @State private var generating: Task<Void, Never>?
@@ -23,6 +26,20 @@ struct CommandBar: View {
     private static let height: CGFloat = 36
 
     private var ai: Bool { model.barMode == .ai }
+
+    /// Of the focused terminal's theme, so the bar and the terminal look like one surface.
+    private var palette: BarPalette {
+        TerminalTheme.shown(host: model.focusedPane?.themeName, app: colorScheme == .dark ? darkTheme : lightTheme).bar
+    }
+
+    /// The line between terminal and bar; two shapes do without it.
+    private var edge: Color {
+        switch palette.shape {
+        case .floating, .solid: .clear
+        case .bare: Color(hex: palette.accent)
+        default: Color(hex: palette.text).opacity(0.2)
+        }
+    }
 
     private var suggestions: [Suggestion] {
         // Leading only: a trailing space is what asks for `<cmd> ` options. Whitespace-only input stays empty.
@@ -36,26 +53,32 @@ struct CommandBar: View {
         let list = suggestions
         VStack(spacing: 0) {
             if ai || !altScreen {
-                Divider()
+                edge.frame(height: 1)
                 HStack(spacing: 8) {
-                    Picker("Input", selection: Bindable(model).barMode) {
-                        Text("Command").tag(BarMode.command)
-                        Text("AI").tag(BarMode.ai)
+                    Menu {
+                        Picker("Input", selection: Bindable(model).barMode) {
+                            Text("Command").tag(BarMode.command)
+                            Text("AI").tag(BarMode.ai)
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
+                    } label: {
+                        BarMenuLabel(palette: palette, title: ai ? "AI" : "Command")
                     }
-                    .labelsHidden()
-                    .fixedSize()
+                    .barMenu()
+                    .accessibilityLabel("Input: \(ai ? "AI" : "Command")")
                     .help("Command types into the terminal. AI (⇧⌘I) asks the AI to work in it.")
                     if ai {
-                        if let pane = model.focusedPane { AIBar(session: pane) }
+                        if let pane = model.focusedPane { AIBar(session: pane, palette: palette) }
                     } else {
-                        commandField(list)
+                        Color.clear.overlay(alignment: .bottom) { commandComposer(list) }
                     }
                 }
                 .padding(.horizontal, 8)
                 .frame(height: Self.height)  // the same in both modes: switching must not resize the terminal
             }
         }
-        .background(.bar)
+        .background(Color(hex: palette.bar))
         // Floats above the field, so the bar keeps one height and the terminal never resizes (SIGWINCH) while typing.
         // Bottom-aligned and padded by the bar's height: an alignment guide here is ignored and covers the field.
         .overlay(alignment: .bottom) {
@@ -63,6 +86,8 @@ struct CommandBar: View {
                 popup(list).padding(.bottom, Self.height)
             }
         }
+        .tint(Color(hex: palette.accent))
+        .environment(\.colorScheme, palette.isDark ? .dark : .light)  // the system controls in it follow the theme too
         .onChange(of: text) { selected = 0 }
         // Debounced: a new keystroke cancels this task before it probes.
         .task(id: text) {
@@ -102,17 +127,35 @@ struct CommandBar: View {
         }
     }
 
+    private func commandComposer(_ list: [Suggestion]) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: prompting ? "sparkles" : "chevron.right")
+                .foregroundStyle(Color(hex: focused ? palette.accent : palette.secondary))
+                .frame(width: 14, height: BarField.controlHeight)
+                .accessibilityHidden(true)
+            commandField(list)
+            Button(action: submit) { Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)) }
+                .buttonStyle(BarButton(palette: palette, fill: palette.accent, glyph: palette.onAccent))
+                .disabled(generating != nil || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel(prompting ? "Generate command" : "Run")
+                .help(prompting ? "Write a command from this description" : "Run in the terminal (Return)")
+        }
+        .modifier(BarField(palette: palette, focused: focused) { focused = true })
+    }
+
+    private func submit() {
+        if prompting { return generate() }
+        guard let line = HistoryStore.sendable(text) else { return }
+        model.sendFromBar(line)
+        text = ""
+    }
+
     private func commandField(_ list: [Suggestion]) -> some View {
         TextField(prompting ? "Describe what you want…" : "Command", text: $text, selection: $selection)
             .textFieldStyle(.plain)
             .font(.system(.body, design: .monospaced))
             .focused($focused)
-            .onSubmit {
-                if prompting { return generate() }
-                guard let line = HistoryStore.sendable(text) else { return }
-                model.sendFromBar(line)
-                text = ""
-            }
+            .onSubmit(submit)
             .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
             .onKeyPress(.downArrow) {
                 if text.isEmpty, !prompting, model.commandPromptClient != nil { prompting = true; promptError = nil; return .handled }
@@ -133,15 +176,15 @@ struct CommandBar: View {
     /// Suggestion rows, sudo chip and AI error, drawn over the terminal just above the field.
     private func popup(_ list: [Suggestion]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Divider()
+            Color(hex: palette.text).opacity(0.2).frame(height: 1)
             ForEach(Array(list.enumerated()), id: \.offset) { i, s in
                 HStack {
                     Text(s.text).font(.system(.body, design: .monospaced)).lineLimit(1)
-                    if let d = s.detail { Text(d).foregroundStyle(.secondary) }
+                    if let d = s.detail { Text(d).foregroundStyle(Color(hex: palette.secondary)) }
                     Spacer()
                 }
                 .padding(.horizontal, 10).padding(.vertical, 3)
-                .background(i == selected ? Color.accentColor.opacity(0.25) : .clear)
+                .background(i == selected ? Color(hex: palette.accent).opacity(0.25) : .clear)
                 .contentShape(Rectangle())
                 .onTapGesture { fill(s.accepted(on: text)); focused = true }
             }
@@ -151,12 +194,13 @@ struct CommandBar: View {
                     .padding(.horizontal, 10).padding(.top, 4)
             }
             if let promptError {
-                Text(promptError).font(.caption).foregroundStyle(.red).lineLimit(2).padding(.horizontal, 10).padding(.top, 4)
+                Text(promptError).font(.caption).foregroundStyle(Color(hex: palette.danger)).lineLimit(2).padding(.horizontal, 10).padding(.top, 4)
             }
         }
         .padding(.bottom, 4)
         .fixedSize(horizontal: false, vertical: true)
-        .background(.bar)
+        .foregroundStyle(Color(hex: palette.text))
+        .background(Color(hex: palette.bar))
     }
 
     private func generate() {
