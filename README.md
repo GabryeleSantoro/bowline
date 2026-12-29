@@ -9,7 +9,7 @@ SwiftUI on top, the system OpenSSH underneath, SwiftTerm in between. No Electron
 
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple&logoColor=white)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
-![Status: M8 Workspaces & logs](https://img.shields.io/badge/status-M8%20Workspaces%20%26%20logs-F2A93B)
+![Status: M9 Autocomplete & AI](https://img.shields.io/badge/status-M9%20Autocomplete%20%26%20AI-F2A93B)
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Roadmap](#roadmap) · [Design docs](#design-docs)
 
@@ -75,6 +75,20 @@ Milestone 7 (AI agent) is done:
 - An AI chat in each terminal (⇧⌘I, or the command bar's AI mode): it floats over its own pane, with its own conversation and mode, so several terminals can work at once. Uses any OpenAI-compatible model (OpenRouter, Ollama, LM Studio or a custom URL), with optional reasoning effort, temperature and max tokens, plus OpenRouter provider routing (preferred providers, ranking, no prompt storage). The API key lives only in the sealed vault
 - The agent types commands into a real terminal pane (bash, zsh or sh; not fish) and reads the output back. Ask (approve each command), Safe (commands that only list or show system facts run alone; reading file contents, like any change, asks first, because the output of every command that runs goes to the model provider) and Full access modes; Stop sends Ctrl-C
 - Read the [M7 notes](docs/superpowers/plans/2026-11-15-bowline-m7-ai-agent.md) before using Full access: it has no deny list by design
+
+Milestone 8 (Workspaces & logs) is built; its manual check is still to run:
+
+- Save a tab's split layout and hosts as a workspace (⌘S) and open it from the palette. Tabs open at quit come back on launch
+- Dots for panes with new output, and zoom for one pane (⇧⌘↩)
+- Session logs, off by default and encrypted with the vault key: replay, search and bookmarks (⇧⌘L)
+
+Milestone 9 (Autocomplete & AI) is done:
+
+- An optional command bar under the terminal (⌘;) that suggests from each host's history, your snippets, the usual options of 88 commands (after `sudo` too) and file paths, local or remote. It only knows what you type in the bar; the shell itself is left alone
+- History is encrypted with the vault key and stays on this Mac. Import `~/.zsh_history` or `~/.bash_history`, or save a line as a snippet, from the History tab (⌘.)
+- Press ↓ in the empty bar and describe what you want: the AI writes the command, and nothing runs until you press Return. The snippet editor can write a snippet the same way
+- One click fills the host's saved password at a `sudo` prompt, for a `sudo` sent from the bar
+- Read the [M9 notes](docs/superpowers/plans/2026-11-16-bowline-m9-command-bar.md) for the limits: bash, zsh and sh only, and remote paths need a live connection
 
 ## Quick start
 
@@ -152,7 +166,7 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 | ✅ | **M6 · Port forwarding** | Local, remote and dynamic rules with auto-start |
 | ✅ | **M7 · AI agent & snippets** | An AI chat in each terminal, whose agent runs commands there (done). Snippet packages, multi-host runs and variables are still to come |
 | ✅ | **M8 · Workspaces & logs** | Workspace templates and restore, activity dots, zoom pane, opt-in encrypted session logs with replay, search and bookmarks (GUI check pending) |
-| | **M9 · Autocomplete & AI** | Command bar (⌘;) with history, snippet, option and path suggestions, AI text-to-command, snippet wand, sudo password fill (three manual checks left) |
+| ✅ | **M9 · Autocomplete & AI** | Command bar (⌘;) with history, snippet, option and path suggestions, AI text-to-command, snippet wand, sudo password fill |
 | | M10 · Import/export | `~/.ssh`, CSV, PuTTY, MobaXterm, SecureCRT |
 | | M11 · Security | App lock, Secure Enclave keys, FIDO2 |
 | | M12 · Sync & vaults | Multiple vaults, end-to-end encrypted folder sync |

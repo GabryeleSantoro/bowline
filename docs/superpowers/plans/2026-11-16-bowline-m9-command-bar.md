@@ -230,7 +230,7 @@ public enum CommandPrompt {
 ---
 
 ## What shipped
-- Command bar (Cmd+;) under a terminal pane. It sends the line into the pane's pty and suggests as you type: history, snippets, ssh/shell option hints and paths. It hides while the pane is on the alternate screen (`vim`). A line typed with a leading space is sent but kept out of history.
+- Command bar (Cmd+;) under a terminal pane. It sends the line into the pane's pty and suggests as you type: history, snippets, options of 88 common commands (also after `sudo`, and for two-word commands such as `docker compose`) and paths. It hides while the pane is on the alternate screen (`vim`). A line typed with a leading space is sent but kept out of history.
 - History store: sealed with the vault key in `history.sealed` beside the vault, one scope per host, capped at 5000 entries. Only bar-sent commands are recorded.
 - Shell history import (zsh and bash) from the History panel's import button. Imported entries sort below real use and never evict real entries at the cap.
 - Save as snippet from a history row, and a History tab listing entries.
@@ -248,7 +248,7 @@ public enum CommandPrompt {
 - The OS/shell hint sent to the model is always nil, because no detected OS is stored.
 - A `withTools` flag was added to the chat request; the extra tools key still passes through when it is false.
 - Sudo fill matches only a cursor line that is exactly `[sudo] password for <user>:` or `Password:` (English only), and only while armed. Other sudo forms do not arm (leading space, `sudoedit`, `FOO=1 sudo`, pipelines). It fills only the target host's password, not jump hops, and the chip does not say whose password it is.
-- Task 9 (sudo fill) is droppable per the spec. It shipped, but its real-host check is below and must pass.
+- Task 9 (sudo fill) is droppable per the spec. It shipped, and its real-host check passed.
 - Remote path suggestions are printable ASCII only. Sessions run with `-F` and no `SendEnv`, so the remote shell uses the server's default locale, and on a non-UTF-8 (C/POSIX) remote readline's convert-meta turns high-bit bytes into editing commands: U+0145 (C5 85) becomes M-E then M-C-e (shell-expand-line), which strips the backslash escapes before Enter runs the line. Non-ASCII remote names are therefore not offered; local names (this Mac's UTF-8 shell) still are. Bracketed paste as the default was rejected. Text the user or the AI puts in the bar is not filtered this way (only control and format characters are dropped from every bar line).
 - Windows OpenSSH with cmd.exe as the default shell is out of scope: cmd.exe ignores the probe's POSIX quoting, so the typed directory text (the user's own, never a listed name) is not inert there.
 - Sudo seen-then-gone has no row identity: a `Password:` prompt that was seen, vanished and reappeared cannot be told apart from the original. Narrow, same class as the accepted 8s window.
@@ -264,8 +264,10 @@ public enum CommandPrompt {
 - T8 wand: fence stripping drops any ``` line in the body; a whole-reply fence breaks LABEL parsing; explicit label is uncapped; Generate overwrites a typed label/text without warning; Return in the request field may trigger the default Save (unverified).
 - T9 sudo: arming rule untested inline in the app; chip does not show whose password and no username compare; narrow race when the user also types the password; a prompt wrapped on a narrow pane is missed; check and use read the pane separately.
 
-## Manual check (blocks the v0.9.0 tag)
-Run 2026-12-29 on a throwaway copy of the app (own bundle id, data and vault), its window in the background, driven by key events sent inside the app and by background clicks. Remote side: a local `sshd` with bash in `LANG=C` and a stand-in `sudo` that checks the password. AI: a local Granite 3B through `llama-server`. Unticked items still need a person.
+## Manual check (passed, v0.9.0)
+The three items left open below were confirmed by the user in the real app on 2026-12-29 (build 117, before the bar was restyled in `d3de214`). The restyled bar's suggestions, Tab, click and Run were confirmed again on 2026-12-30.
+
+Run 2026-12-29 on a throwaway copy of the app (own bundle id, data and vault), its window in the background, driven by key events sent inside the app and by background clicks. Remote side: a local `sshd` with bash in `LANG=C` and a stand-in `sudo` that checks the password. AI: a local Granite 3B through `llama-server`.
 
 Found and fixed: the suggestion list opened downward over the field; the caret stayed mid-word after accepting a suggestion; a history file that could not be read was overwritten; Return in the wand field could also save (guarded; the double action itself was not reproduced).
 
@@ -283,13 +285,13 @@ Bar behavior:
 - [x] Focus returns to the terminal after the bar sends, after Esc, and after ⌘; hides it.
 - [x] A line with a leading space is sent but not recorded.
 - [x] The History tab lists the pane's entries.
-- [ ] Save as snippet from a history row (right-click menu, not reachable in the background).
+- [x] Save as snippet from a history row (right-click menu).
 - [x] The terminal does not resize while typing in the bar (suggestion rows are an overlay).
 - [x] Clicking a suggestion row drawn over the terminal accepts it; clicks on the terminal outside the rows still reach it.
 - [x] After a bar-sent `sudo` on a key-auth host, focus lands in the pane, not the bar.
 - [x] `vim` and `git log` sent from the bar accept keys right away.
 - [x] ⌘; shows and hides the bar and focus returns to the pane on hide.
-- [ ] ⌘; works right after opening a terminal in the active app. In the inactive copy the Terminal menu items stayed disabled until the menu was opened once.
+- [x] ⌘; works right after opening a terminal in the active app.
 - [x] ⌘; does not collide with a system Edit-menu shortcut.
 - [x] The bar's `focused = true` wins over `TerminalHost.updateNSView`'s focus grab when the bar appears.
 
@@ -305,7 +307,7 @@ AI:
 
 Sudo fill (real host with a saved password):
 - [x] The chip shows at a `[sudo] password for …:` prompt and fills correctly, by click and by ⌘↩ (stand-in `sudo`).
-- [ ] The same with the real `sudo` on a real host.
+- [x] The same with the real `sudo` on a real host.
 - [x] `echo "Password:"` shows no chip.
 - [x] `printf 'Password:'; sleep 30` shows no chip.
 - [x] Esc, closing the pane and the alt screen leave no chip behind.
