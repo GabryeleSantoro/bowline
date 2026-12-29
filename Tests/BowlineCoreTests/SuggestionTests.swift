@@ -37,6 +37,30 @@ final class SuggestionTests: XCTestCase {
         XCTAssertFalse(p.isEmpty)
     }
 
+    private func options(_ input: String) -> [String] {
+        SuggestionEngine.suggest(for: input, history: [], snippets: [], limit: 50).filter { $0.source == .option }.map(\.text)
+    }
+
+    func testOptionsAfterSudo() {
+        XCTAssertEqual(options("sudo systemctl resta"), ["sudo systemctl restart"])
+        XCTAssertTrue(options("sudo ").isEmpty)
+    }
+
+    func testOptionsOfSubcommand() {
+        XCTAssertEqual(options("docker compose u"), ["docker compose up -d"])
+        XCTAssertEqual(options("docker comp"), ["docker compose"])
+        XCTAssertEqual(options("sudo docker compose u"), ["sudo docker compose up -d"])
+        XCTAssertTrue(options("echo git ").isEmpty)
+    }
+
+    func testOptionsTableIsClean() {
+        for (command, list) in OptionsTable.commands {
+            XCTAssertFalse(list.isEmpty, command)
+            XCTAssertEqual(Set(list).count, list.count, "\(command) repeats an option")
+            for text in [command] + list { XCTAssertEqual(HistoryStore.sendable(text), text, "\(command): \(text)") }
+        }
+    }
+
     func testLimitAndSourceOrder() {
         let r = SuggestionEngine.suggest(
             for: "git ", history: [e("git zzz", 1)],

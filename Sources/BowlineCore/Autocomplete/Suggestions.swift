@@ -20,24 +20,112 @@ public struct Suggestion: Equatable, Sendable, Identifiable {
     }
 }
 
-/// Small static table of common subcommands/flags, offered after "<cmd> ".
+/// Common subcommands and flags, offered after "<command> ", most used first. The order for `git` and `ls` follows the
+/// counts in Schröder & Cito's study of 2.2M shell aliases (arXiv 2012.10206); the rest is a judgement call.
+/// A key may be two words (`docker compose`).
 public enum OptionsTable {
     public static let commands: [String: [String]] = [
-        "git": ["status", "commit", "push", "pull", "checkout", "branch", "log", "diff", "add", "stash"],
-        "ls": ["-la", "-l", "-lh", "-a", "-R"],
-        "docker": ["ps", "images", "run", "exec", "logs", "build", "compose", "stop", "rm"],
-        "systemctl": ["status", "start", "stop", "restart", "enable", "disable", "daemon-reload"],
-        "journalctl": ["-u", "-f", "-xe", "--since"],
+        // Files and text
+        "ls": ["-la", "-l", "-lh", "-a", "-A", "-lt", "-R"],
+        "cd": ["..", "-", "~"],
+        "grep": ["-r", "-i", "-n", "-v", "-E", "-rn", "-l", "--color=auto"],
+        "rg": ["-i", "-n", "-l", "--files", "--hidden"],
+        "find": [". -name", ". -type f", ". -type d", ". -mtime -1", ". -size +100M"],
+        "cat": ["-n"],
+        "tail": ["-f", "-n 100", "-F"],
+        "head": ["-n 20", "-c 100"],
+        "less": ["-N", "-S", "+F"],
+        "cp": ["-r", "-a", "-i", "-v"],
+        "mv": ["-i", "-n", "-v"],
+        "rm": ["-r", "-i", "-f", "-rf"],
+        "mkdir": ["-p"],
+        "ln": ["-s", "-sf"],
+        "chmod": ["+x", "-R", "755", "644", "600"],
+        "chown": ["-R"],
         "tar": ["-xzf", "-czf", "-xvf", "-tf"],
-        "grep": ["-r", "-i", "-n", "-v", "-E"],
-        "ssh": ["-i", "-p", "-L", "-R", "-J"],
-        "kubectl": ["get", "describe", "logs", "apply", "delete", "exec", "rollout"],
-        "apt": ["update", "upgrade", "install", "remove", "search"],
-        "chmod": ["+x", "-R", "755", "644"],
-        "du": ["-sh", "-h"],
-        "df": ["-h"],
+        "zip": ["-r"],
+        "unzip": ["-l", "-d"],
+        "rsync": ["-avz", "-avzn", "-avz --delete", "-avz --progress"],
+        "sort": ["-n", "-r", "-u", "-h"],
+        "wc": ["-l", "-w", "-c"],
+        "sed": ["-n", "-E"],
+        "awk": ["-F"],
+        "xargs": ["-n 1", "-0", "-I {}"],
+        "diff": ["-u", "-r"],
+        "du": ["-sh", "-h", "-sh *"],
+        "df": ["-h", "-i"],
+        // System
         "ps": ["aux", "-ef"],
-        "rm": ["-rf", "-r", "-i"],
+        "kill": ["-9", "-15", "-HUP", "-l"],
+        "lsof": ["-i", "-i :80", "-p", "-nP -iTCP -sTCP:LISTEN"],
+        "free": ["-h", "-m"],
+        "uname": ["-a", "-r", "-m"],
+        "crontab": ["-l", "-e"],
+        "systemctl": ["status", "restart", "start", "stop", "enable --now", "disable", "daemon-reload", "list-units --failed"],
+        "journalctl": ["-u", "-f", "-xe", "--since today", "-b", "-p err"],
+        "dmesg": ["-T", "-w"],
+        "ufw": ["status", "allow", "deny", "enable", "reload"],
+        "useradd": ["-m -s /bin/bash"],
+        "usermod": ["-aG"],
+        "tmux": ["attach", "new -s", "ls", "kill-session -t"],
+        // Network
+        "ssh": ["-i", "-p", "-L", "-R", "-D", "-J", "-v"],
+        "scp": ["-r", "-P", "-i"],
+        "curl": ["-I", "-L", "-O", "-s", "-v", "-fsSL", "-X POST", "-o"],
+        "wget": ["-c", "-O", "-q"],
+        "ping": ["-c 4"],
+        "dig": ["+short", "+trace", "-x"],
+        "ip": ["a", "r", "link", "neigh"],
+        "ss": ["-tulpn", "-tn", "-s"],
+        "netstat": ["-an", "-rn", "-tulpn"],
+        "nc": ["-zv", "-l"],
+        // Packages
+        "brew": ["install", "update", "upgrade", "list", "search", "info", "uninstall", "cleanup", "services", "doctor"],
+        "brew services": ["list", "start", "stop", "restart"],
+        "apt": ["update", "upgrade", "install", "remove", "search", "autoremove", "list --installed", "show"],
+        "apt-get": ["update", "install", "upgrade", "remove", "dist-upgrade", "autoremove"],
+        "dpkg": ["-l", "-i", "-L", "-S"],
+        "dnf": ["install", "update", "search", "remove", "info", "list installed"],
+        "yum": ["install", "update", "search", "remove", "info", "list installed"],
+        "pacman": ["-Syu", "-S", "-Ss", "-R", "-Qi"],
+        "apk": ["add", "update", "upgrade", "del", "search"],
+        "snap": ["list", "install", "refresh", "remove"],
+        // macOS
+        "defaults": ["read", "write", "delete"],
+        "launchctl": ["list", "print", "bootstrap", "bootout", "kickstart -k"],
+        "diskutil": ["list", "info"],
+        "softwareupdate": ["-l", "-ia"],
+        "open": [".", "-a", "-R"],
+        // Development
+        "git": ["status", "checkout", "push", "diff", "pull", "branch", "add", "commit", "commit -m", "log --oneline", "stash", "fetch", "merge", "rebase", "clone", "switch", "restore", "remote -v"],
+        "git stash": ["pop", "list", "push -m", "show", "drop"],
+        "git remote": ["-v", "add", "set-url", "remove"],
+        "docker": ["ps", "compose", "images", "logs -f", "exec -it", "run --rm -it", "build -t", "stop", "start", "restart", "pull", "rm", "inspect", "stats", "system df"],
+        "docker compose": ["up -d", "down", "logs -f", "ps", "build", "pull", "restart", "exec"],
+        "kubectl": ["get", "describe", "logs -f", "apply -f", "delete", "exec -it", "rollout", "config", "port-forward", "top"],
+        "kubectl get": ["pods", "svc", "deployments", "nodes", "ingress", "events", "all", "pods -A"],
+        "kubectl rollout": ["status", "restart", "undo", "history"],
+        "helm": ["list", "install", "upgrade --install", "uninstall", "repo update", "status"],
+        "terraform": ["init", "plan", "apply", "fmt", "validate", "output", "state list", "destroy"],
+        "ansible-playbook": ["-i", "--check", "--diff", "--limit"],
+        "npm": ["install", "run", "start", "test", "run dev", "run build", "ci", "outdated"],
+        "yarn": ["install", "add", "dev", "build", "test"],
+        "pnpm": ["install", "add", "dev", "build", "test"],
+        "npx": ["--yes"],
+        "node": ["-v", "-e"],
+        "python3": ["-m venv .venv", "-m pip install", "-m http.server", "-c", "-V"],
+        "pip": ["install", "install -r requirements.txt", "list", "freeze", "show", "uninstall"],
+        "pip3": ["install", "install -r requirements.txt", "list", "freeze", "show", "uninstall"],
+        "cargo": ["build", "run", "test", "check", "clippy", "fmt", "add"],
+        "go": ["run .", "build ./...", "test ./...", "mod tidy", "fmt ./...", "get"],
+        "swift": ["build", "test", "run", "package resolve", "package update"],
+        "make": ["-j", "-n", "clean", "install", "test"],
+        // Services
+        "nginx": ["-t", "-s reload", "-T", "-v"],
+        "psql": ["-U", "-h", "-d", "-l", "-c"],
+        "mysql": ["-u", "-p", "-h", "-e"],
+        "redis-cli": ["ping", "info", "monitor", "--scan"],
+        "certbot": ["renew", "renew --dry-run", "certificates"],
     ]
 }
 
@@ -60,10 +148,13 @@ public struct SuggestionEngine {
             out.append(Suggestion(text: s.text, detail: s.label, source: .snippet))
         }
 
-        if let sp = input.firstIndex(of: " ") {
-            let cmd = String(input[..<sp]), rest = String(input[input.index(after: sp)...])
+        // Every space may end the command: "docker " and "docker compose " are both keys. sudo's own word is kept as typed.
+        let sudo = input.hasPrefix("sudo ") ? "sudo " : ""
+        let line = input.dropFirst(sudo.count)
+        for space in line.indices where line[space] == " " {
+            let cmd = String(line[..<space]), rest = line[line.index(after: space)...]
             for opt in OptionsTable.commands[cmd] ?? [] where opt.hasPrefix(rest) && opt != rest {
-                out.append(Suggestion(text: "\(cmd) \(opt)", source: .option))
+                out.append(Suggestion(text: "\(sudo)\(cmd) \(opt)", source: .option))
             }
         }
         return Array(out.prefix(limit))
