@@ -9,18 +9,23 @@ enum SidebarItem: Hashable {
     case identities
     case knownHosts
     case forwards
+    case logs
 
     var groupID: UUID? { if case let .group(id) = self { id } else { nil } }
 }
 
 struct HostsView: View {
     @Environment(AppModel.self) private var model
-    @State private var sidebar: SidebarItem? = .all
     @State private var selectedHosts: Set<UUID> = []
     @State private var query = ""
     @State private var tagFilter: Set<String> = []
     @State private var pendingDelete: Set<UUID> = []
     @FocusState private var searchFocused: Bool
+
+    private var sidebar: SidebarItem? {
+        get { model.sidebar }
+        nonmutating set { model.sidebar = newValue }
+    }
 
     private var hosts: [Host] {
         model.vault.hosts(inGroup: sidebar?.groupID, query: query, tags: tagFilter)
@@ -38,6 +43,7 @@ struct HostsView: View {
                 case .identities: IdentitiesView()
                 case .knownHosts: KnownHostsView()
                 case .forwards: ForwardsView()
+                case .logs: LogsView()
                 default:
                     header
                     Divider()
@@ -46,7 +52,7 @@ struct HostsView: View {
             }
         }
         .onChange(of: model.searchFocusRequest) {
-            if [.keys, .identities, .knownHosts, .forwards].contains(sidebar) { sidebar = .all }
+            if [.keys, .identities, .knownHosts, .forwards, .logs].contains(sidebar) { sidebar = .all }
             DispatchQueue.main.async { searchFocused = true } // the field exists only once the hosts screen is back
         }
         .confirmationDialog(pendingDelete.count == 1 ? "Delete this host?" : "Delete \(pendingDelete.count) hosts?",
@@ -64,7 +70,7 @@ struct HostsView: View {
     // MARK: Sidebar
 
     private var sidebarList: some View {
-        List(selection: $sidebar) {
+        List(selection: Bindable(model).sidebar) {
             Label("All Hosts", systemImage: "server.rack")
                 .badge(model.vault.hosts.count)
                 .tag(SidebarItem.all)
@@ -73,6 +79,8 @@ struct HostsView: View {
                 .badge(model.activeForwardCount)
                 .help("Rules running now")
                 .tag(SidebarItem.forwards)
+            Label("Session Logs", systemImage: "text.document")
+                .tag(SidebarItem.logs)
             Section("Groups") {
                 if model.vault.groups.isEmpty {
                     Button { newGroup() } label: { Label("New Group", systemImage: "plus") }

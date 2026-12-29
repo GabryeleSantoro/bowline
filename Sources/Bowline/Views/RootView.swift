@@ -25,7 +25,6 @@ struct RootView: View {
                     }
                 }
                 content(for: .sftp) { SFTPView() }
-                content(for: .logs) { LogsView() }
                 ForEach(model.tabs) { tab in
                     content(for: .tab(tab.id)) {
                         PaneTree(layout: tab.zoomed ? .pane(tab.focus) : tab.layout, tab: tab, tabActive: model.selection == .tab(tab.id) && model.palette == nil)
@@ -87,9 +86,6 @@ struct TabStrip: View {
             }
             TabItem(title: "SFTP", icon: "folder", selected: model.selection == .sftp) {
                 model.selection = .sftp
-            }
-            TabItem(title: "Logs", icon: "text.document", selected: model.selection == .logs) {
-                model.selection = .logs
             }
             if !model.tabs.isEmpty {
                 Divider().frame(height: 16).padding(.horizontal, 2)

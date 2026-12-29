@@ -48,7 +48,7 @@ struct CommandPalette: View {
         var actions = [
             Item(id: "local", title: "Local Terminal", icon: "apple.terminal") { model.openLocalTerminal() },
             Item(id: "sftp", title: "SFTP", icon: "folder") { model.selection = .sftp },
-            Item(id: "logs", title: "Session Logs", icon: "text.document") { model.selection = .logs },
+            Item(id: "logs", title: "Session Logs", icon: "text.document") { model.showLogs() },
             Item(id: "serial", title: "Serial Connection…", icon: "cable.connector") { model.showSerial = true },
             Item(id: "new-host", title: "New Host…", icon: "plus") {
                 model.hostDraft = .init(host: Host(label: "", address: ""), isNew: true)

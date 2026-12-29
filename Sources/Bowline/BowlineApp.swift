@@ -76,7 +76,7 @@ struct BowlineCommands: Commands {
             Divider()
             Button("AI") { model.aiOpen() }
                 .keyboardShortcut("i", modifiers: [.command, .shift]).disabled(model.currentTabIndex == nil)
-            Button("Session Logs") { model.selection = .logs }
+            Button("Session Logs") { model.showLogs() }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
             Button("Snippets") { model.showSnippets.toggle() }
                 .keyboardShortcut(".")

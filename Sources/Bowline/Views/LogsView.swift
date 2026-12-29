@@ -15,13 +15,17 @@ struct LogsView: View {
     @State private var loading = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            list.frame(width: 240)
+        VStack(spacing: 0) {
+            ScreenHeader(title: "Session Logs", subtitle: model.logEntries.count == 1 ? "1 log" : "\(model.logEntries.count) logs") {}
             Divider()
-            detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack(spacing: 0) {
+                list.frame(width: 240)
+                Divider()
+                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .onAppear { model.reloadLogs() }
-        .onChange(of: model.selection) { if model.selection == .logs { model.reloadLogs() } }
+        .onChange(of: model.selection) { if model.selection == .vault { model.reloadLogs() } }
     }
 
     private var list: some View {

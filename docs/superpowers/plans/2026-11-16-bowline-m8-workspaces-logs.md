@@ -21,19 +21,19 @@ Verified: SwiftTerm `LocalProcessTerminalView.dataReceived(slice:)` is `open` (b
 ## What shipped
 - Workspaces: Cmd+S (Terminal menu / palette) saves the tab's layout + hosts under a name (same name replaces); palette opens them. Tabs open at quit reopen on launch (Settings toggle). Local panes restore their cwd (read from the kernel, no shell cooperation).
 - Status dots: blue dot on a pane that printed while unfocused; orange dot on its tab. Cmd+Shift+Return zooms the focused pane.
-- Logs: opt-in (Settings → Record session logs), sealed with the vault key, in `Application Support/Bowline/logs/`. Logs tab (Cmd+Shift+L): replay scrubber, Cmd+F search over what's replayed, bookmarks with comments, delete.
+- Logs: opt-in (Settings → Record session logs), sealed with the vault key, in `Application Support/Bowline/logs/`. Vault sidebar → Session Logs (Cmd+Shift+L): replay scrubber, Cmd+F search over what's replayed, bookmarks with comments, delete.
 
 ## Departures and ceilings
 - No bell dot: SwiftTerm's local view has no overridable bell hook. Dots are output + exit only.
 - Remote (ssh) cwd isn't restored; serial panes are left out of saved workspaces.
 - Last session is saved at quit only; a crash loses it.
 - No UI to delete or rename a workspace template yet (edit `workspaces` via re-saving under the same name).
-- "One recent log per host" is not enforced: logs are kept until deleted in the Logs tab.
+- "One recent log per host" is not enforced: logs are kept until deleted in Session Logs.
 - Replay: resize events call `resize(cols:rows:)`, which soft-resets the emulator; the frame is fixed at the starting size. List view decrypts only each file's first frame; opening a log decrypts all of it into memory.
 - Multi-host snippet run is M7's follow-up; it can call `AppModel.openWorkspace`.
 
 ## Manual check (merge-blocking for the v0.8.0 tag; not yet run)
 - [ ] Open a 2×2 tab, Cmd+S, name it, quit, relaunch: the 4 panes return; palette lists the workspace and opens it.
 - [ ] Local pane `cd /tmp`, quit, relaunch: that pane starts in `/tmp`.
-- [ ] Settings → Record session logs on; open a local terminal, run `ls -G` / `printf '\e[31mred\e[0m\n'`, close it. Logs tab shows it; replay shows red; slider back/forward works; Cmd+F finds text; add a bookmark, relaunch, it is still there.
+- [ ] Settings → Record session logs on; open a local terminal, run `ls -G` / `printf '\e[31mred\e[0m\n'`, close it. Vault → Session Logs shows it; replay shows red; slider back/forward works; Cmd+F finds text; add a bookmark, relaunch, it is still there.
 - [ ] Output in a background pane shows the blue dot; focusing clears it. Cmd+Shift+Return zooms and unzooms.

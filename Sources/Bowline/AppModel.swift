@@ -8,7 +8,6 @@ typealias Host = BowlineCore.Host
 enum TabSelection: Hashable {
     case vault
     case sftp
-    case logs
     case tab(UUID)
 }
 
@@ -83,6 +82,8 @@ final class AppModel {
     /// The serial settings last connected with, so the sheet reopens with them.
     var lastSerial: SerialConfig?
     var searchFocusRequest = 0
+    /// The Vault screen's sidebar selection.
+    var sidebar: SidebarItem? = .all
     /// The SFTP tab: left starts on this Mac, right on a host picker.
     let filePanes = [FilePane(), FilePane()]
     var transfers: [TransferJob] = []
@@ -372,7 +373,7 @@ final class AppModel {
     }
 
     /// The strip's order, which ⌘1…⌘9 follow.
-    var tabOrder: [TabSelection] { [.vault, .sftp, .logs] + tabs.map { .tab($0.id) } }
+    var tabOrder: [TabSelection] { [.vault, .sftp] + tabs.map { .tab($0.id) } }
 
     func selectTab(at index: Int) {
         if tabOrder.indices.contains(index) { selection = tabOrder[index] }

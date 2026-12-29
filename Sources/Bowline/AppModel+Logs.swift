@@ -40,6 +40,11 @@ extension AppModel {
             .filter { $0.pathExtension == "bwlog" }
     }
 
+    func showLogs() {
+        sidebar = .logs
+        selection = .vault
+    }
+
     /// Newest first. Reads only each file's first frame.
     func reloadLogs() {
         guard let logKey else { return }
