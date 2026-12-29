@@ -224,9 +224,10 @@ Each milestone is a shippable app. A detailed task plan is written when its mile
 | 12 | Sync & vaults | Multiple vaults, folder E2E sync, encryption password | Two app instances on separate data dirs converge; conflict test |
 | 13 | Teams & multiplayer | CloudKit team vaults, permissions, terminal sharing | Viewer can't edit. Controller handoff works |
 | 14 | Cloud integrations | AWS, DigitalOcean, Azure groups | Recorded-response tests for each API |
-| 15 | Distribution | Icon, signing, notarization, DMG | Notarized DMG launches on a clean Mac |
+| 15 | Onboarding | Welcome flow shown once, before the main window is first used: import `~/.ssh` (M10) or add a first host, pick a theme, optional AI provider setup; every step skippable, reopenable from the Help menu | On an empty data dir the flow appears and ends with a host ready to connect. It never appears again after finishing or skipping, nor for an existing vault |
+| 16 | Distribution | Icon, signing, notarization, DMG | Notarized DMG launches on a clean Mac |
 
-Order rationale: M1–M3 make a daily-drivable client. M4–M7 reach Termius Starter parity. M8–M11 reach Pro parity. M12–M14 reach Team parity. M13 and M14 need an Apple Developer account (CloudKit) and are the most likely to be cut.
+Order rationale: M1–M3 make a daily-drivable client. M4–M7 reach Termius Starter parity. M8–M11 reach Pro parity. M12–M14 reach Team parity. M13 and M14 need an Apple Developer account (CloudKit) and are the most likely to be cut. M15 comes before M16 so the first public build greets new users, and after M10 because it reuses the `~/.ssh` import.
 
 ## 8. Testing strategy
 
