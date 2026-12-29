@@ -4,14 +4,15 @@ import Testing
 // MARK: Classifier
 
 @Test(arguments: [
-    "ls -la /var/log", "df -h", "cat /etc/hostname", "grep -rn foo .", "ps aux",
-    "ls", "  ls   -l  ", "uname -a", "du -sh /var", "echo hello", "ps -o pid,comm", "stat -c %s f", "file x",
-    "/bin/ls -l", "/usr/bin/grep -c x f",                       // system dirs only, see needsApproval for other paths
-    "grep -rn 'foo bar' .", "grep \"a b\" f", "'ls' -l",         // quotes are removed like the shell does
+    "ls -la /var/log", "df -h", "cat /etc/hostname", "df -h /var",
+    "ls", "  ls   -l  ", "uname -a", "du -sh /var", "echo hello", "ps -A -o pid,comm", "stat -c %s f", "file x",
+    "/bin/ls -l", "/usr/bin/grep -c x /etc/os-release",                       // system dirs only, see needsApproval for other paths
+    "grep -n 'foo bar' /etc/os-release", "grep \"a b\" /proc/cpuinfo", "'ls' -l",         // quotes are removed like the shell does
     "ls ~", "ls ~/x", "find ~/logs -name x.log -type f -mtime +1",
     "date", "date -u +%Y-%m-%d", "date +\"%Y %m\"", "hostname", "hostname -f", "file -b x",
     "find . -name x -type f", "find -L /var -maxdepth 2 -mtime -7 -size +1M -perm -644 -o -iname y -print0",
     "uname", "uname -sr", "uname -m -n",
+    "cat /etc/os-release /proc/meminfo", "head -n 5 /proc/cpuinfo", "tail -3 /etc/os-release", "wc -l x",
 ])
 func classifiesReadOnly(command: String) {
     #expect(ShellPolicy.classify(command) == .readOnly)
@@ -70,6 +71,28 @@ func rejectsControlCharacters(command: String) {
 @Test(arguments: ["", " ", "   ", "\t", "\n"])
 func rejectsEmpty(command: String) {
     #expect(ShellPolicy.classify(command) == .rejected("empty command"))
+}
+
+/// Changes nothing, but the output goes to the model provider: reading file contents asks, whatever the path is called.
+@Test(arguments: [
+    "cat ~/.aws/credentials", "cat .env", "head -n 5 ~/.ssh/id_ed25519", "tail -f x", "cat config.json", "cat credentials",
+    "cat ~/.a''ws/credentials", "/bin/cat .env", "cat /var/log/syslog", "cat /etc/passwd", "cat /proc/self/environ",
+    // the public files are exact names, and every operand counts
+    "cat /etc/os-release .env", "cat /etc/../root/.env", "cat /etc/os-release/../shadow", "cat //etc/os-release",
+    "head -n 5 5", "head -n .env /etc/os-release", "tail /etc/os-release .env",
+    // BSD getopt stops at the first operand: a later "flag" is a file name there
+    "cat /etc/os-release -n", "grep x /etc/os-release -n",
+    // no file: waits on stdin
+    "cat", "head -n 5", "grep x",
+    "grep -r KEY .", "grep -rn foo .", "grep -R KEY /etc/os-release", "grep --recursive KEY .", "grep KEY .env",
+    "grep -f .env /etc/os-release", "grep -d recurse x .", "grep -e x .env",
+    // these print a file's lines in their error messages
+    "file -f .env", "file -m .env x", "file --files-from .env", "wc --files0-from=.env", "wc --files=.env", "du --files0-from=.env",
+    // ps can show environments and arguments, and passwords are passed in both
+    "ps", "ps aux", "ps auxe", "ps eww", "ps -ef", "ps -E", "ps -o args", "ps -o pid,command", "ps -A",
+])
+func readingContentsNeedsApproval(command: String) {
+    #expect(ShellPolicy.classify(command) == .needsApproval)
 }
 
 // MARK: Mode gate

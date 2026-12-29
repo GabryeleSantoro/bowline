@@ -19,6 +19,9 @@ extension AIMode {
 /// fully understand is `.needsApproval`. The command is typed into an interactive shell of unknown flavour
 /// (bash/zsh/sh/fish), so every check works on Unicode scalars, never on `Character`s (`"\r\n"` is one Character,
 /// and `>` + U+0301 is not `">"`).
+/// Read-only is not enough: the output goes to the model provider. Programs that print file contents, process arguments
+/// or environments ask too, except for `publicFiles`. No list of secret paths: `cat config` can be one, depending on
+/// the directory, and `grep -r` or a symlink never names it.
 /// Out of reach for a string check: the user's shell config. Aliases (including zsh global aliases, which expand in
 /// argument positions), functions, a hijacked PATH, or bash `set -k` (turns `ls LD_PRELOAD=x` into an env var).
 public enum ShellPolicy {
@@ -87,25 +90,66 @@ public enum ShellPolicy {
         "-o", "-or", "-a", "-and", "-not",
     ]
 
-    /// Allowlisted programs that can still write, given the wrong arguments.
+    /// The only files whose contents may be read unasked, by exact path: facts about the system, never secrets.
+    /// No directories, and no logs: those hold tokens too.
+    static let publicFiles: Set<String> = [
+        "/etc/os-release", "/usr/lib/os-release", "/etc/lsb-release", "/etc/debian_version", "/etc/redhat-release",
+        "/etc/alpine-release", "/etc/hostname", "/etc/timezone", "/etc/shells",
+        "/proc/cpuinfo", "/proc/meminfo", "/proc/loadavg", "/proc/uptime", "/proc/version",
+    ]
+
+    static func allPublic(_ files: ArraySlice<String>) -> Bool {
+        !files.isEmpty && files.allSatisfy(publicFiles.contains)
+    }
+
+    /// `ps -o` columns without arguments or environment.
+    static let psColumns: Set<String> = ["pid", "ppid", "pgid", "user", "uid", "comm", "stat", "state", "pcpu", "pmem",
+                                         "%cpu", "%mem", "rss", "vsz", "etime", "time", "start", "lstart", "tty", "nice"]
+
+    /// Allowlisted programs that can still write, or print what must not leave the machine, given the wrong arguments.
     static func argsReadOnly(_ program: String, _ args: ArraySlice<String>) -> Bool {
         switch program {
+        case "cat": return allPublic(args)
+        // Options come first: `-5`, or `-n 5` / `-c 5`. Anything after them is a file.
+        case "head", "tail":
+            var files = args
+            if let option = files.first, option.hasPrefix("-") {
+                files = files.dropFirst()
+                if option == "-n" || option == "-c" {
+                    guard let count = files.popFirst(), count.wholeMatch(of: /[0-9]+/) != nil else { return false }
+                } else if option.wholeMatch(of: /-[nc]?[0-9]+/) == nil {
+                    return false
+                }
+            }
+            return allPublic(files)
+        // Simple flags, the pattern, then files. No `-r`, and no `-f`, which reads a file.
+        case "grep":
+            let operands = args.drop { $0.wholeMatch(of: /-[incvEFwx]+/) != nil }
+            guard let pattern = operands.first, !pattern.hasPrefix("-") else { return false }
+            return allPublic(operands.dropFirst())
+        // Plain `ps` shows arguments on BSD and macOS, so the columns must be named.
+        case "ps":
+            let rest = args.first == "-A" ? args.dropFirst() : args
+            guard rest.count == 2, rest.first == "-o", let columns = rest.last else { return false }
+            return columns.split(separator: ",", omittingEmptySubsequences: false).allSatisfy { psColumns.contains(String($0)) }
+        // `--files0-from=F` (or an abbreviation) prints F's lines in its errors.
+        case "du", "wc": return !args.contains { $0.hasPrefix("--f") }
         // Actions that run, delete or write stay blocked by prefix (-execdir, -okdir, -fprint0, -fprintf), even if
         // one is ever added to findWords. Other `-` words must be known, or a value like `-7`, `-10k` (-mtime, -size).
-        case "find": args.allSatisfy { a in
+        case "find": return args.allSatisfy { a in
             !["-exec", "-ok", "-delete", "-fprint", "-fls"].contains { a.hasPrefix($0) }
                 && (!a.hasPrefix("-") || findWords.contains(a) || a.wholeMatch(of: /-[0-9]+[cwbkMGTPsmhd]?/) != nil)
         }
         // `date 0101…`, `-s` and `--set` (or a getopt abbreviation like `--s`) set the clock, and busybox sets it
         // from a second operand (`date +%s +30`): `-u` and at most one `+FORMAT`.
-        case "date": args.allSatisfy { $0 == "-u" || $0.hasPrefix("+") } && args.count { $0.hasPrefix("+") } <= 1
+        case "date": return args.allSatisfy { $0 == "-u" || $0.hasPrefix("+") } && args.count { $0.hasPrefix("+") } <= 1
         // illumos/Solaris `uname -S name` sets the nodename: display flags only, alone or combined (`-sr`).
-        case "uname": args.allSatisfy { $0.count > 1 && $0.hasPrefix("-") && $0.dropFirst().allSatisfy("asnrvmpoi".contains) }
+        case "uname": return args.allSatisfy { $0.count > 1 && $0.hasPrefix("-") && $0.dropFirst().allSatisfy("asnrvmpoi".contains) }
         // `hostname name`, `-F file` and `-b name` set the hostname; only display flags pass.
-        case "hostname": args.allSatisfy { ["-a", "-A", "-d", "-f", "-i", "-I", "-s"].contains($0) }
-        // `-C` / `--compile` writes magic.mgc; getopt_long takes abbreviations, so any `--c…` asks.
-        case "file": !args.contains { $0.hasPrefix("--c") || ($0.hasPrefix("-") && !$0.hasPrefix("--") && $0.contains("C")) }
-        default: true
+        case "hostname": return args.allSatisfy { ["-a", "-A", "-d", "-f", "-i", "-I", "-s"].contains($0) }
+        // `-C` writes magic.mgc, `-f F` and `-m F` print F's lines in their errors: only display flags pass.
+        case "file": return args.allSatisfy { !$0.hasPrefix("-") || ["-b", "-i", "-I", "-L", "-h"].contains($0) }
+        default: return true
         }
     }
 }

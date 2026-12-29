@@ -73,7 +73,7 @@ Milestone 6 (Port forwarding) is done:
 Milestone 7 (AI agent) is done:
 
 - An AI chat in each terminal (⇧⌘I, or the command bar's AI mode): it floats over its own pane, with its own conversation and mode, so several terminals can work at once. Uses any OpenAI-compatible model (OpenRouter, Ollama, LM Studio or a custom URL), with optional reasoning effort, temperature and max tokens, plus OpenRouter provider routing (preferred providers, ranking, no prompt storage). The API key lives only in the sealed vault
-- The agent types commands into a real terminal pane (bash, zsh or sh; not fish) and reads the output back. Ask (approve each command), Safe (read-only commands run alone) and Full access modes; Stop sends Ctrl-C
+- The agent types commands into a real terminal pane (bash, zsh or sh; not fish) and reads the output back. Ask (approve each command), Safe (commands that only list or show system facts run alone; reading file contents, like any change, asks first, because the output of every command that runs goes to the model provider) and Full access modes; Stop sends Ctrl-C
 - Read the [M7 notes](docs/superpowers/plans/2026-11-15-bowline-m7-ai-agent.md) before using Full access: it has no deny list by design
 
 ## Quick start

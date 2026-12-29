@@ -80,7 +80,7 @@ struct AIBar: View {
         // Rebuilt when the confirmation opens or closes: a Full that wasn't confirmed must not stay shown.
         .id(chat.confirmingFull)
         .accessibilityLabel("Mode: \(chat.mode.title)")
-        .help("Ask: every command waits for you. Safe: read-only commands run on their own, and their output goes to the model provider. Full access: nothing asks.")
+        .help("Ask: every command waits for you. Safe: commands that only list or show system facts run on their own; reading files asks. The output of every command that runs goes to the model provider. Full access: nothing asks.")
     }
 
     private var modeIcon: String {
