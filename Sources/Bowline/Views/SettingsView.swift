@@ -1,216 +1,260 @@
 import BowlineCore
 import SwiftUI
 
+/// The Settings window: one icon tab per subject.
 struct SettingsView: View {
+    var body: some View {
+        TabView {
+            GeneralSettings().frame(width: 580, height: 500).tabItem { Label("General", systemImage: "gearshape") }
+            TerminalSettings().frame(width: 580, height: 690).tabItem { Label("Terminal", systemImage: "terminal") }
+            ThemeSettings().frame(width: 580, height: 620).tabItem { Label("Themes", systemImage: "paintpalette") }
+            AISettingsPane().frame(width: 580, height: 620).tabItem { Label("AI", systemImage: "sparkles") }
+        }
+    }
+}
+
+struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("localShell") private var localShell = ""
-    @AppStorage("fontSize") private var fontSize = 13.0
-    @AppStorage("fontFamily") private var fontFamily = ""
-    @AppStorage("darkTheme") private var darkTheme = TerminalTheme.defaultDark
-    @AppStorage("lightTheme") private var lightTheme = TerminalTheme.defaultLight
-    @AppStorage("cursorStyle") private var cursorStyle = "block"
-    @AppStorage("cursorBlink") private var cursorBlink = true
-    @AppStorage("optionAsMeta") private var optionAsMeta = false
     @AppStorage("autoReconnect") private var autoReconnect = true
     @AppStorage("restoreTabs") private var restoreTabs = true
     @AppStorage("recordLogs") private var recordLogs = false
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var addingTheme = false
-    @State private var editedTheme: CustomTheme?
-    @State private var deletedTheme: CustomTheme?
     @AppStorage(OpenWithMemory.key) private var openWithApps = Data()
+
+    private enum Suggestions { case on, offSession, offDay }
+
+    private var suggestions: Binding<Suggestions> {
+        Binding(get: { model.gate.isActive() ? .on : model.gate.sessionOff ? .offSession : .offDay }, set: {
+            model.enableAutocomplete()  // clears the other kind of off
+            switch $0 {
+            case .on: break
+            case .offSession: model.disableAutocomplete(for: nil)
+            case .offDay: model.disableAutocomplete(for: .seconds(86400))
+            }
+        })
+    }
 
     var body: some View {
         Form {
-            Section {
-                Toggle("Reconnect automatically when a connection drops", isOn: $autoReconnect)
-                Toggle("Reopen tabs from last time on launch", isOn: $restoreTabs)
-                Toggle("Record session logs (encrypted, not for mosh)", isOn: $recordLogs)
-            } header: {
-                Text("Connection")
-            } footer: {
-                Text("Retries SSH sessions for about two minutes. Mosh sessions survive drops on their own.").foregroundStyle(.secondary)
-            }
-            Section("Terminal") {
-                TextField("Local shell", text: $localShell,
-                          prompt: Text(ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"))
-                Picker("Font", selection: $fontFamily) {
-                    Text("SF Mono").tag("")
-                    ForEach(monospacedFamilies, id: \.self) { Text($0).tag($0) }
+            Section("Sessions") {
+                Toggle(isOn: $autoReconnect) {
+                    SettingLabel("Reconnect dropped sessions", "Retries SSH for about two minutes", icon: "arrow.clockwise")
                 }
-                Stepper("Font size: \(Int(fontSize)) pt", value: $fontSize, in: 9...36)
-                Picker("Cursor", selection: $cursorStyle) {
-                    Text("Block").tag("block")
-                    Text("Bar").tag("bar")
-                    Text("Underline").tag("underline")
+                Toggle(isOn: $restoreTabs) {
+                    SettingLabel("Reopen tabs on launch", icon: "rectangle.stack")
                 }
-                Toggle("Blinking cursor", isOn: $cursorBlink)
-                Toggle("Use Option as Meta key", isOn: $optionAsMeta)
+                Toggle(isOn: $recordLogs) {
+                    SettingLabel("Record session logs", "Encrypted. Mosh is not recorded", icon: "record.circle")
+                }
             }
-            Section {
-                themePicker("Dark appearance", $darkTheme)
-                themePicker("Light appearance", $lightTheme)
-                ForEach(CustomThemes.shared.list) { theme in
-                    LabeledContent(theme.name) {
-                        HStack {
-                            Button("Edit…") { editedTheme = theme }
-                            Button("Delete") { deletedTheme = theme }
-                        }
+            Section("Command bar") {
+                VStack(alignment: .leading, spacing: 10) {
+                    SettingLabel("Suggestions", "From your history, snippets and paths", icon: "text.append")
+                    Picker("Suggestions", selection: suggestions) {
+                        Text("On").tag(Suggestions.on)
+                        Text("Off until quit").tag(Suggestions.offSession)
+                        Text("Off for a day").tag(Suggestions.offDay)
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
                 }
-                Button("New Theme…") { addingTheme = true }
-            } header: {
-                Text("Theme")
-            } footer: {
-                Text("Your own themes appear in the menus above. Hosts and groups can pick their own theme in their editor.").foregroundStyle(.secondary)
             }
-            Section {
-                Toggle("Autocomplete suggestions (off lasts until quit)", isOn: Binding(get: { model.gate.isActive() },
-                                                                  set: { $0 ? model.enableAutocomplete() : model.disableAutocomplete(for: nil) }))
-                HStack {
-                    Button("Off for this session") { model.disableAutocomplete(for: nil) }
-                    Button("Off for a day") { model.disableAutocomplete(for: .seconds(86400)) }
-                }
-            } header: {
-                Text("Command bar")
-            } footer: {
-                Text("Suggestions in the command bar (Command-semicolon) come from your per-host history and snippets.").foregroundStyle(.secondary)
-            }
-            aiSection
-            Section {
+            Section("Remote files open with") {
                 let apps = OpenWithMemory.decode(openWithApps)
-                if apps.isEmpty { Text("Every file opens in its default app.").foregroundStyle(.secondary) }
+                if apps.isEmpty {
+                    SettingLabel("Default apps", "Right-click a file in SFTP, then Open With…, to always use another", icon: "doc")
+                }
                 ForEach(apps.keys.sorted(), id: \.self) { ext in
-                    LabeledContent(".\(ext)") {
-                        HStack {
-                            Text(FileManager.default.displayName(atPath: apps[ext] ?? ""))
-                            Button("Remove") {
-                                var left = apps
-                                left[ext] = nil
-                                openWithApps = OpenWithMemory.encode(left)
-                            }
+                    let path = apps[ext] ?? ""
+                    HStack(spacing: 10) {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(width: 24, height: 24).accessibilityHidden(true)
+                        Text(FileManager.default.displayName(atPath: path))
+                        Text(".\(ext)").font(.callout.monospaced()).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Remove") {
+                            var left = apps
+                            left[ext] = nil
+                            openWithApps = OpenWithMemory.encode(left)
                         }
                     }
                 }
-            } header: {
-                Text("SFTP")
-            } footer: {
-                Text("To add one, right-click a file in the SFTP tab, choose Open With…, and tick “Always open”.")
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
-        .padding()
-        .sheet(isPresented: $addingTheme) {
-            ThemeEditor(new: TerminalTheme.shown(host: nil, app: colorScheme == .dark ? darkTheme : lightTheme))
-        }
-        .sheet(item: $editedTheme) { ThemeEditor(editing: $0) }
-        .confirmationDialog("Delete “\(deletedTheme?.name ?? "")”?", isPresented: Binding(get: { deletedTheme != nil }, set: { if !$0 { deletedTheme = nil } }),
-                            presenting: deletedTheme) { theme in
-            Button("Delete", role: .destructive) { CustomThemes.shared.delete(theme) }
-        } message: { _ in
-            Text("Hosts and groups that use it go back to the theme chosen in Settings.")
-        }
     }
+}
 
-    /// Writes through on every change, so a field left alone (the stored key) is never overwritten.
-    private var ai: Binding<AISettings> {
-        Binding(get: { model.vault.ai ?? AISettings() }, set: { model.aiSaveSettings($0) })
-    }
+struct TerminalSettings: View {
+    @AppStorage("localShell") private var localShell = ""
+    @AppStorage("fontSize") private var fontSize = 13.0
+    @AppStorage("fontFamily") private var fontFamily = ""
+    @AppStorage("cursorStyle") private var cursorStyle = "block"
+    @AppStorage("cursorBlink") private var cursorBlink = true
+    @AppStorage("optionAsMeta") private var optionAsMeta = false
+    @AppStorage("darkTheme") private var darkTheme = TerminalTheme.defaultDark
+    @AppStorage("lightTheme") private var lightTheme = TerminalTheme.defaultLight
+    @Environment(\.colorScheme) private var colorScheme
 
-    private var aiSection: some View {
-        let settings = ai.wrappedValue
-        return Section {
-            Picker("Provider", selection: Binding(get: { settings.preset }, set: { preset in
-                var s = ai.wrappedValue
-                s.preset = preset
-                if preset != .custom { s.baseURL = preset.baseURL }
-                ai.wrappedValue = s
-            })) {
-                ForEach(AIPreset.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            if settings.preset == .custom {
-                TextField("Base URL", text: ai.baseURL, prompt: Text("https://example.com/v1"))
-            } else {
-                LabeledContent("Endpoint") { Text(settings.baseURL).foregroundStyle(.secondary).textSelection(.enabled) }
-            }
-            TextField("Model", text: ai.model, prompt: Text(modelHint(settings.preset)))
-            SecureField("API key", text: Binding(get: { settings.apiKey ?? "" }, set: { ai.wrappedValue.apiKey = $0.isEmpty ? nil : $0 }),
-                        prompt: Text(settings.preset.needsKey ? "Required" : "Optional"))
-            if settings.apiKey != nil, let host = AISettings.host(settings.baseURL) {
-                Text("Stored encrypted in your vault and sent only to \(host). Changing provider or host clears it.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Picker("Reasoning effort", selection: ai.reasoningEffort) {
-                Text("Default").tag(ReasoningEffort?.none)
-                ForEach(ReasoningEffort.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
-            }
-            TextField("Temperature", value: ai.temperature, format: .number, prompt: Text("Default (0 to 2)"))
-            TextField("Max output tokens", value: ai.maxTokens, format: .number.grouping(.never), prompt: Text("Default"))
-            if settings.preset == .openRouter {
-                TextField("Preferred providers", text: Binding(get: { settings.providerOrder ?? "" },
-                                                               set: { ai.wrappedValue.providerOrder = $0.isEmpty ? nil : $0 }),
-                          prompt: Text("e.g. anthropic, openai"))
-                Picker("Provider ranking", selection: ai.providerSort) {
-                    Text("Default").tag(ProviderSort?.none)
-                    ForEach(ProviderSort.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+    private var theme: TerminalTheme { .shown(host: nil, app: colorScheme == .dark ? darkTheme : lightTheme) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color(hex: theme.background)  // the text is an overlay, so a big font is cut instead of widening the window
+                .overlay(alignment: .topLeading) {
+                    TerminalSample(theme: theme, font: terminalFont(family: fontFamily, size: fontSize), cursor: cursorStyle, blink: cursorBlink)
+                        .padding(14)
                 }
-                Toggle("Only providers that don't store prompts", isOn: Binding(get: { settings.denyDataCollection ?? false },
-                                                                               set: { ai.wrappedValue.denyDataCollection = $0 ? true : nil }))
+                .frame(height: 160)
+                .clipShape(RoundedRectangle(cornerRadius: ChoiceTile.radius))
+                .overlay(RoundedRectangle(cornerRadius: ChoiceTile.radius).strokeBorder(.separator))
+                .padding([.horizontal, .top], 20)
+                .accessibilityHidden(true)
+            Form {
+                Section("Text") {
+                    Picker("Font", selection: $fontFamily) {
+                        Text("SF Mono").tag("")
+                        ForEach(monospacedFamilies, id: \.self) { Text($0).tag($0) }
+                    }
+                    LabeledContent("Size") {
+                        HStack(spacing: 8) {
+                            Image(systemName: "textformat.size.smaller").foregroundStyle(.secondary).accessibilityHidden(true)
+                            // Rounded here: a `step` would draw a tick for each of the 28 sizes.
+                            Slider(value: Binding(get: { fontSize }, set: { fontSize = $0.rounded() }), in: 9...36).labelsHidden().frame(width: 200)
+                                .accessibilityLabel("Font size")
+                                .accessibilityValue("\(Int(fontSize)) points")
+                            Image(systemName: "textformat.size.larger").foregroundStyle(.secondary).accessibilityHidden(true)
+                            Text("\(Int(fontSize)) pt").monospacedDigit().frame(width: 44, alignment: .trailing)
+                        }
+                    }
+                }
+                Section("Cursor") {
+                    HStack(spacing: 10) {
+                        cursorTile("Block", "block")
+                        cursorTile("Bar", "bar")
+                        cursorTile("Underline", "underline")
+                    }
+                    Toggle("Blink", isOn: $cursorBlink)
+                }
+                Section("Input") {
+                    Toggle("Use Option as Meta key", isOn: $optionAsMeta)
+                    TextField("Local shell", text: $localShell,
+                              prompt: Text(ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"))
+                }
             }
-            Picker("Default mode", selection: ai.defaultMode) {
-                ForEach(AIMode.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            Text(modeHelp(settings.defaultMode)).font(.caption).foregroundStyle(.secondary)
-            if let problem = aiProblem {
-                Text(problem).foregroundStyle(.red)
-            }
-        } header: {
-            Text("AI")
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                if model.loadError != nil { Text("Unavailable: the vault could not be opened.") }
-                Text("The provider receives your prompts and the output of commands the AI runs. Local models (Ollama, LM Studio) keep it on this Mac.")
-            }
-            .foregroundStyle(.secondary)
+            .formStyle(.grouped)
         }
-        .disabled(model.loadError != nil)
     }
 
-    private func modelHint(_ p: AIPreset) -> String {
-        switch p {
-        case .openRouter: "e.g. anthropic/claude-sonnet-4.5"
-        case .ollama: "e.g. llama3.1 (as shown by `ollama list`)"
-        case .lmStudio: "The model loaded in LM Studio"
-        case .custom: "As the provider names it"
-        }
+    private func cursorTile(_ title: String, _ style: String) -> some View {
+        ChoiceTile(title: title, selected: cursorStyle == style) {
+            CursorShape(style: style, color: .primary, size: CGSize(width: 11, height: 22))
+        } action: { cursorStyle = style }
+    }
+}
+
+// MARK: Shared parts
+
+/// A setting's name with its icon and, only where the name isn't enough, a short note.
+struct SettingLabel: View {
+    let title: String
+    let note: String?
+    let icon: String
+
+    init(_ title: String, _ note: String? = nil, icon: String) {
+        self.title = title
+        self.note = note
+        self.icon = icon
     }
 
-    private func modeHelp(_ m: AIMode) -> String {
-        switch m {
-        case .ask: "Every command needs your approval before it runs."
-        case .safe: "Commands that only list or show system facts run on their own. Reading files, and anything else, asks first."
-        case .full: "Commands run without asking. Confirmed once per chat."
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 15)).foregroundStyle(.tint).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+            }
         }
+    }
+}
+
+/// One of a few choices, as a picture with a name.
+struct ChoiceTile<Picture: View>: View {
+    let title: String
+    var note: String?
+    let selected: Bool
+    @ViewBuilder let picture: Picture
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: ChoiceTile<EmptyView>.radius)
+        Button(action: action) {
+            VStack(spacing: 5) {
+                picture.frame(height: 26)
+                Text(title).fontWeight(selected ? .semibold : .regular)
+                if let note {
+                    Text(note).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .background(selected ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.primary.opacity(hovering ? 0.08 : 0.04)), in: shape)
+            .overlay(shape.strokeBorder(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator), lineWidth: selected ? 2 : 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+extension ChoiceTile where Picture == EmptyView {
+    static var radius: CGFloat { 8 }
+}
+
+struct CursorShape: View {
+    let style: String
+    let color: Color
+    let size: CGSize
+
+    var body: some View {
+        color
+            .frame(width: style == "bar" ? 2 : size.width, height: style == "underline" ? 2 : size.height)
+            .frame(width: size.width, height: size.height, alignment: style == "bar" ? .leading : .bottom)
+    }
+}
+
+/// A few terminal lines in a theme's own colors.
+struct TerminalSample: View {
+    let theme: TerminalTheme
+    let font: NSFont
+    var cursor = "block"
+    var blink = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let cell = CGSize(width: ("0" as NSString).size(withAttributes: [.font: font]).width, height: font.ascender - font.descender)
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(ink("web-01", 2)):\(ink("~", 4))$ ls")
+            Text("\(ink("logs", 4)) \(ink("run", 2)) \(ink("key", 3)) \(ink("core", 1))")
+            HStack(spacing: 0) {
+                Text("\(ink("web-01", 2)):\(ink("~", 4))$ ")
+                if blink, !reduceMotion {
+                    TimelineView(.periodic(from: .now, by: 0.6)) { context in
+                        shape(cell).opacity(Int(context.date.timeIntervalSinceReferenceDate / 0.6) % 2 == 0 ? 1 : 0)
+                    }
+                } else {
+                    shape(cell)
+                }
+            }
+        }
+        .font(Font(font))
+        .foregroundStyle(Color(hex: theme.foreground))
+        .lineLimit(1)
+        .fixedSize()
     }
 
-    /// Only once something was saved, so an untouched section stays quiet.
-    private var aiProblem: String? {
-        guard let s = model.vault.ai else { return nil }
-        do {
-            _ = try s.endpoint()
-        } catch ConfigError.invalid(field: "model") {
-            return "Enter a model name."
-        } catch {
-            return "The base URL must use https, or http on this Mac (localhost)."
-        }
-        return s.preset.needsKey && (s.apiKey ?? "").trimmingCharacters(in: .whitespaces).isEmpty ? "OpenRouter needs an API key." : nil
-    }
-
-    private func themePicker(_ title: String, _ selection: Binding<String>) -> some View {
-        Picker(title, selection: selection) {
-            ThemeOptions(picked: selection.wrappedValue)
-        }
-    }
+    private func shape(_ cell: CGSize) -> some View { CursorShape(style: cursor, color: Color(hex: theme.cursor), size: cell) }
+    private func ink(_ text: String, _ ansi: Int) -> Text { Text(text).foregroundStyle(Color(hex: theme.ansi[ansi])) }
 }

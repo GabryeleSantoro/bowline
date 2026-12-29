@@ -205,7 +205,7 @@ extension AppModel {
     }
 
     /// A local file opens directly; a remote one is downloaded to a temp folder first, then watched for saves.
-    /// No app given: the one remembered for the extension (Settings → SFTP), else the default.
+    /// No app given: the one remembered for the extension (Settings → General), else the default.
     func openFile(_ name: String, in pane: FilePane, with app: URL?) {
         guard let volume = pane.volume else { return }
         let path = pane.fullPath(name)
@@ -454,7 +454,7 @@ extension FilePane {
     var isLocal: Bool { source == .local }
 }
 
-/// Apps picked with Open With… → "Always open", by lowercased extension. Settings → SFTP lists them.
+/// Apps picked with Open With… → "Always open", by lowercased extension. Settings → General lists them.
 enum OpenWithMemory {
     static let key = "openWithApps"
 

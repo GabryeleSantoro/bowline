@@ -46,7 +46,7 @@ Milestone 3 (Terminal power) is done:
 - Broadcast input to every pane in a tab (⌘B), Ctrl keys and pastes included
 - A command palette (⌘K) for hosts, tabs and actions, plus a tab jump (⌘J)
 - Find in the terminal (⌘F, ⌘G)
-- 27 themes with separate light and dark picks and a command bar that matches the terminal, your own themes (Settings → Theme → New Theme…), a theme per host or group, any installed monospaced font, zoom (⌘+ / ⌘− / ⌘0)
+- 27 themes with separate light and dark picks and a command bar that matches the terminal, your own themes (Settings → Themes → New Theme…), a theme per host or group, any installed monospaced font, zoom (⌘+ / ⌘− / ⌘0)
 - Tabs you can drag to reorder and rename, a right-click menu, cursor style, Option as Meta, and a confirm before pasting more than 5 lines
 - Any menu shortcut can be rebound in System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts
 
@@ -61,7 +61,7 @@ Milestone 5 (SFTP) is done:
 
 - An SFTP tab with two panes, each showing this Mac or any SSH host, reusing an open terminal's connection when there is one
 - Transfers of files and whole folders by drag and drop (from Finder, to Finder, or between panes) or "Copy to", with progress, cancel, and Replace / Keep Both / Skip on name conflicts
-- Open a remote file in any app and upload it again when you save. Open With… can remember an app per file extension (Settings → SFTP)
+- Open a remote file in any app and upload it again when you save. Open With… can remember an app per file extension (Settings → General)
 - Rename, permissions, new folder, delete, hidden files (⇧⌘.), refresh (⌘R), and bookmarked folders per host
 
 Milestone 6 (Port forwarding) is done:

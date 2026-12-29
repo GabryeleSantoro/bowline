@@ -48,6 +48,9 @@ struct TerminalTheme: Identifiable, Equatable {
         view.installColors(ansi.map { SwiftTerm.Color(red8: UInt16($0 >> 16 & 0xFF), green8: UInt16($0 >> 8 & 0xFF), blue8: UInt16($0 & 0xFF)) })
     }
 
+    /// By its background, whatever the app's appearance.
+    var isDark: Bool { RGB.contrast(0xFFFFFF, background) > RGB.contrast(0, background) }
+
     static let defaultDark = "Bowline"
     static let defaultLight = "One Light"
 
