@@ -264,41 +264,48 @@ public enum CommandPrompt {
 - T8 wand: fence stripping drops any ``` line in the body; a whole-reply fence breaks LABEL parsing; explicit label is uncapped; Generate overwrites a typed label/text without warning; Return in the request field may trigger the default Save (unverified).
 - T9 sudo: arming rule untested inline in the app; chip does not show whose password and no username compare; narrow race when the user also types the password; a prompt wrapped on a narrow pane is missed; check and use read the pane separately.
 
-## Manual check (merge-blocking for the v0.9.0 tag; NOT YET RUN)
-None of these have been run by any agent. Tasks 4 to 9 were reviewed from code and unit tests only. v0.9.0 must not be tagged until they pass, or the sudo fill is dropped per the spec.
+## Manual check (blocks the v0.9.0 tag)
+Run 2026-12-29 on a throwaway copy of the app (own bundle id, data and vault), its window in the background, driven by key events sent inside the app and by background clicks. Remote side: a local `sshd` with bash in `LANG=C` and a stand-in `sudo` that checks the password. AI: a local Granite 3B through `llama-server`. Unticked items still need a person.
+
+Found and fixed: the suggestion list opened downward over the field; the caret stayed mid-word after accepting a suggestion; a history file that could not be read was overwritten; Return in the wand field could also save (guarded; the double action itself was not reproduced).
+
+⌘; is remapped by macOS to fit the keyboard: on the Italian layout it is ⌘è, as the Terminal menu shows.
 
 Spec items:
-- [ ] Bar sends a command into a local pane and into an ssh pane; both appear in history; relaunch keeps them.
-- [ ] Import zsh history (History panel's import button); suggestions show it.
-- [ ] `vim` (alt screen) hides the bar; leaving vim brings it back.
-- [ ] Down arrow with "find files over 1GB" gives an editable command and does not run it.
-- [ ] Disable for a day: no suggestions; re-enable works.
+- [x] Bar sends a command into a local pane and into an ssh pane; both appear in history; relaunch keeps them.
+- [x] Import zsh history; suggestions show it (import called directly, not through the button's file dialog).
+- [x] `vim` (alt screen) hides the bar; leaving vim brings it back.
+- [x] Down arrow with "find files over 1GB" gives an editable command and does not run it.
+- [x] Disable for a day: no suggestions; re-enable works (set in the model, not through the Settings toggle).
 
 Bar behavior:
-- [ ] Tab and Esc are handled in the bar's text field.
-- [ ] Focus returns to the terminal after the bar sends, after Esc, and after ⌘; hides it.
-- [ ] A line with a leading space is sent but not recorded.
-- [ ] Save as snippet and the History tab work.
-- [ ] The terminal does not resize while typing in the bar (suggestion rows are an overlay).
-- [ ] Clicking a suggestion row drawn over the terminal accepts it; clicks on the terminal outside the rows still reach it.
-- [ ] After a bar-sent `sudo` on a key-auth host, focus lands in the pane, not the bar.
-- [ ] `vim` and `git log` sent from the bar accept keys right away.
-- [ ] ⌘; shows and hides the bar and focus returns to the pane on hide.
-- [ ] ⌘; does not collide with a system Edit-menu shortcut.
-- [ ] The bar's `focused = true` wins over `TerminalHost.updateNSView`'s focus grab when the bar appears.
+- [x] Tab and Esc are handled in the bar's text field.
+- [x] Focus returns to the terminal after the bar sends, after Esc, and after ⌘; hides it.
+- [x] A line with a leading space is sent but not recorded.
+- [x] The History tab lists the pane's entries.
+- [ ] Save as snippet from a history row (right-click menu, not reachable in the background).
+- [x] The terminal does not resize while typing in the bar (suggestion rows are an overlay).
+- [x] Clicking a suggestion row drawn over the terminal accepts it; clicks on the terminal outside the rows still reach it.
+- [x] After a bar-sent `sudo` on a key-auth host, focus lands in the pane, not the bar.
+- [x] `vim` and `git log` sent from the bar accept keys right away.
+- [x] ⌘; shows and hides the bar and focus returns to the pane on hide.
+- [ ] ⌘; works right after opening a terminal in the active app. In the inactive copy the Terminal menu items stayed disabled until the menu was opened once.
+- [x] ⌘; does not collide with a system Edit-menu shortcut.
+- [x] The bar's `focused = true` wins over `TerminalHost.updateNSView`'s focus grab when the bar appears.
 
 Path completion (ssh pane with a live ControlMaster):
-- [ ] `ls /etc/ho` suggests `/etc/hosts`-style paths.
-- [ ] A hostile dir name such as `a b'$(touch x)` is listed inertly: no `x` file is created on the host.
-- [ ] With no ControlMaster, no suggestions appear and no password prompt shows.
-- [ ] A hostile remote name like `$(touch x)Ņ` on a `LANG=C` bash host creates nothing and is not even offered.
+- [x] `ls /etc/ho` suggests `/etc/hosts`-style paths.
+- [x] A hostile dir name such as `a b'$(touch x)` is listed inertly: no `x` file is created on the host.
+- [x] With no ControlMaster, no suggestions appear and no password prompt shows.
+- [x] A hostile remote name like `$(touch x)Ņ` on a `LANG=C` bash host creates nothing and is not even offered.
 
 AI:
-- [ ] Snippet wand with a real API key fills label and text.
-- [ ] Return in the wand request field does not trigger Save.
+- [x] Snippet wand fills label and text (local model, no API key).
+- [x] Return in the wand request field does not trigger Save.
 
 Sudo fill (real host with a saved password):
-- [ ] A real `sudo` prompt sent from the bar shows the chip, and it fills correctly.
-- [ ] `echo "Password:"` shows no chip.
-- [ ] `printf 'Password:'; sleep 30` shows no chip.
-- [ ] Esc, closing the pane and the alt screen leave no chip behind.
+- [x] The chip shows at a `[sudo] password for …:` prompt and fills correctly, by click and by ⌘↩ (stand-in `sudo`).
+- [ ] The same with the real `sudo` on a real host.
+- [x] `echo "Password:"` shows no chip.
+- [x] `printf 'Password:'; sleep 30` shows no chip.
+- [x] Esc, closing the pane and the alt screen leave no chip behind.

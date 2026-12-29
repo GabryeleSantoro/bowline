@@ -152,7 +152,7 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 | ✅ | **M6 · Port forwarding** | Local, remote and dynamic rules with auto-start |
 | ✅ | **M7 · AI agent & snippets** | An AI chat in each terminal, whose agent runs commands there (done). Snippet packages, multi-host runs and variables are still to come |
 | ✅ | **M8 · Workspaces & logs** | Workspace templates and restore, activity dots, zoom pane, opt-in encrypted session logs with replay, search and bookmarks (GUI check pending) |
-| | **M9 · Autocomplete & AI** | Command bar (⌘;) with history, snippet, option and path suggestions, AI text-to-command, snippet wand, sudo password fill (GUI check pending) |
+| | **M9 · Autocomplete & AI** | Command bar (⌘;) with history, snippet, option and path suggestions, AI text-to-command, snippet wand, sudo password fill (three manual checks left) |
 | | M10 · Import/export | `~/.ssh`, CSV, PuTTY, MobaXterm, SecureCRT |
 | | M11 · Security | App lock, Secure Enclave keys, FIDO2 |
 | | M12 · Sync & vaults | Multiple vaults, end-to-end encrypted folder sync |
