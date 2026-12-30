@@ -65,3 +65,21 @@ private let web = """
     utf16.append(try #require(export(web).data(using: .utf16LittleEndian)))
     #expect(try ImportFile.parse(utf16).hosts.map(\.label) == ["web1"])
 }
+
+@Test func deepNestingIsRefused() {
+    let n = 5000
+    let text = export(String(repeating: "<key name=\"/>\">", count: n) + String(repeating: "</key>", count: n))
+    #expect(throws: ToolError.self) { try SecureCRTImport.parse(text) }
+}
+
+@Test func firewallAndForwardsAreNoted() throws {
+    func session(_ extra: String) -> String { export("<key name=\"a\"><string name=\"Hostname\">a</string>\(extra)</key>") }
+    let lost = try SecureCRTImport.parse(session("""
+        <string name="Firewall Name">Session:bastion</string>
+        <array name="Port Forward Table V2"><string>x</string></array>
+        """)).hosts.first
+    #expect(lost?.notes.count == 2)
+    #expect(lost?.notes.first?.contains("Session:bastion") == true)
+    let fine = try SecureCRTImport.parse(session("<string name=\"Firewall Name\">None</string><array name=\"Port Forward Table V2\"/>")).hosts.first
+    #expect(fine?.notes.isEmpty == true)
+}

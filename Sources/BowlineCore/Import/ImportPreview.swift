@@ -99,14 +99,20 @@ public struct ImportPreview: Equatable, Sendable {
 }
 
 extension VaultData {
-    /// The vault host that already reaches the same place: same address, port, username and protocol.
+    /// The vault host that already reaches the same place: same address, port, username and protocol. What the source
+    /// left blank is filled in from the group the host would land in, as it would be after the import.
     public func existingHost(like host: ImportedHost) -> UUID? {
-        let transport = host.transport ?? .ssh
-        let port = host.port ?? (transport == .telnet ? Self.telnetPort : Self.defaultPort)
+        var landing: UUID?
+        for name in host.groupPath {
+            guard let next = groups.first(where: { $0.parentID == landing && $0.label == name }) else { break }
+            landing = next.id
+        }
+        let new = resolve(Host(label: "", address: host.address, groupID: landing,
+                               settings: .init(port: host.port, username: host.username, transport: host.transport)), withJumps: false)
         return hosts.first { candidate in
             guard candidate.address.caseInsensitiveCompare(host.address) == .orderedSame else { return false }
-            let r = resolve(candidate, withJumps: false)
-            return r.port == port && r.username == host.username && r.transport == transport
+            let old = resolve(candidate, withJumps: false)
+            return old.port == new.port && old.username == new.username && old.transport == new.transport
         }?.id
     }
 

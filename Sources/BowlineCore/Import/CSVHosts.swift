@@ -12,7 +12,7 @@ public enum CSVHosts {
 
     /// Columns are matched by name, in any order; only the address is required. Blank cells inherit from the group.
     public static func parse(_ text: String) throws -> ImportPreview {
-        let rows = rows(text)
+        let rows = try rows(text)
         let titles = (rows.first ?? []).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
         let columns = names.map { options in titles.firstIndex { options.contains($0) } }
         guard columns[3] != nil else {
@@ -59,23 +59,17 @@ public enum CSVHosts {
 
     /// RFC 4180 records. The separator is the one the first line uses most: Excel writes `;` in many locales.
     /// Works on unicode scalars, because Swift reads "\r\n" as a single character.
-    static func rows(_ text: String) -> [[String]] {
+    static func rows(_ text: String) throws -> [[String]] {
         var scalars = Array(text.unicodeScalars)
         if scalars.first == "\u{FEFF}" { scalars.removeFirst() }
         var counts: [Unicode.Scalar: Int] = [:]
-        var quoted = false
-        for s in scalars {
-            if s == "\"" { quoted.toggle() } else if !quoted {
-                if s == "\n" || s == "\r" { break }
-                counts[s, default: 0] += 1
-            }
-        }
+        for s in scalars.prefix(while: { $0 != "\n" && $0 != "\r" }) { counts[s, default: 0] += 1 }
         let separator = ([",", ";", "\t"] as [Unicode.Scalar]).max { counts[$0, default: 0] < counts[$1, default: 0] }!
 
         var rows: [[String]] = []
         var row: [String] = []
         var field = String.UnicodeScalarView()
-        quoted = false
+        var quoted = false
         func endField() { row.append(String(field)); field = .init() }
         func endRow() {
             endField()
@@ -89,13 +83,14 @@ public enum CSVHosts {
                 if s != "\"" { field.append(s) }
                 else if i + 1 < scalars.count, scalars[i + 1] == "\"" { field.append(s); i += 1 }
                 else { quoted = false }
-            } else if s == "\"" { quoted = true }
+            } else if s == "\"", field.isEmpty { quoted = true } // elsewhere it is just a character
             else if s == separator { endField() }
             else if s == "\n" { endRow() }
             else if s == "\r" { if i + 1 >= scalars.count || scalars[i + 1] != "\n" { endRow() } }
             else { field.append(s) }
             i += 1
         }
+        guard !quoted else { throw ToolError(message: "A quoted cell is never closed: look for a stray \" at the start of a cell.") }
         if !row.isEmpty || !field.isEmpty { endRow() }
         return rows
     }

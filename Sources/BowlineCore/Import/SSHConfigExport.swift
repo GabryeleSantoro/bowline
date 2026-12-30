@@ -6,7 +6,7 @@ public enum SSHConfigExport {
     public static func render(_ vault: VaultData) -> (text: String, skipped: [SkippedImport]) {
         var skipped: [SkippedImport] = []
         var alias: [UUID: String] = [:]
-        var taken: Set<String> = []
+        var taken: Set<String> = ["none"] // `ProxyJump none` means no jump host
         var usable: [(host: Host, connection: ResolvedConnection, address: String)] = []
         for host in vault.hosts {
             let c = vault.resolve(host)
@@ -35,6 +35,9 @@ public enum SSHConfigExport {
             if let key = c.key { lines.insert("# Key: " + key.label.split(whereSeparator: \.isNewline).joined(separator: " "), at: 0) }
             if c.port != VaultData.defaultPort { lines.append("  Port \(c.port)") }
             if let user = c.username { lines.append("  User \(user)") }
+            if !hops.isEmpty, c.proxy != nil, c.jumps[0].connection.proxy == nil {
+                skipped.append(.init(name: host.label.isEmpty ? host.address : host.label, reason: "Exported without its proxy: ssh can't combine one with jump hosts"))
+            }
             if !hops.isEmpty { lines.append("  ProxyJump " + hops.joined(separator: ",")) }
             else if let proxy = c.proxy.flatMap({ try? SSHConfig.proxyCommand($0) }) { lines.append("  " + proxy) }
             if c.forwardAgent { lines.append("  ForwardAgent yes") }

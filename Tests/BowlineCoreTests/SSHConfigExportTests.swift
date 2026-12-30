@@ -79,3 +79,14 @@ private func chained() -> VaultData {
     }
     #expect(w.hosts.count == 3)
 }
+
+@Test func aliasNoneIsNotUsed() {
+    #expect(aliases(VaultData(hosts: [Host(label: "none", address: "h")])) == ["none-2"]) // `ProxyJump none` means no jump host
+}
+
+@Test func lostProxyIsReported() {
+    let j = Host(label: "j", address: "j")
+    let v = VaultData(hosts: [j, Host(label: "a", address: "a", settings: .init(jumpHostIDs: [j.id], proxy: "socks5://px:1080"))])
+    #expect(aliases(v) == ["j", "a"])
+    #expect(SSHConfigExport.render(v).skipped.map(\.name) == ["a"])
+}

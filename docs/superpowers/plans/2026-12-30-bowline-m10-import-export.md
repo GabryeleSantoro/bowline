@@ -473,3 +473,10 @@ Departures from the plan:
 - "Already in vault" ignores jump hosts: the same private address behind two different bastions counts as one host. Tick it by hand.
 - SecureCRT and MobaXterm parsing is tested on hand-written samples, not real exports.
 - A `.ppk` whose comment isn't UTF-8 fails its integrity check.
+
+Deferred from the final review:
+
+- Files with many thousands of hosts are slow to open (8,000 MobaXterm sessions, each with its own gateway: about 7 s). Fix: look hosts up in a dictionary.
+- PuTTY names with `]` lose what follows it, and non-UTF-8 `%XX` names stay undecoded.
+- Starting a second import while one is running replaces its sheet, and a slow `~/.ssh` load shows no progress.
+- A MobaXterm session that lists the same gateway twice jumps through it twice.

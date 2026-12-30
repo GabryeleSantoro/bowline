@@ -9,6 +9,12 @@ public enum SecureCRTImport {
         }
         // The declared encoding no longer applies: the text is already decoded.
         let body = text.replacingOccurrences(of: #"^\s*<\?xml[^>]*\?>"#, with: "", options: .regularExpression)
+        // XMLDocument and `walk` recurse, so a file nested thousands deep would overflow the stack.
+        let depth = DepthCheck()
+        let scanner = XMLParser(data: Data(body.utf8))
+        scanner.delegate = depth
+        scanner.parse()
+        guard depth.deepest <= DepthCheck.limit else { throw ToolError(message: "This SecureCRT file is nested too deeply.") }
         let document: XMLDocument
         do {
             document = try XMLDocument(xmlString: body, options: [.nodeLoadExternalEntitiesNever])
@@ -37,6 +43,12 @@ public enum SecureCRTImport {
                                      port: value(transport == .telnet ? "Port" : "[\(kind)] Port").flatMap { Int($0) },
                                      username: value("Username"), transport: transport, groupPath: path)
                 if let key = value("Identity Filename V2")?.components(separatedBy: "::").first { h.notes.append(ImportFile.keyNote(key)) }
+                if let firewall = value("Firewall Name"), firewall != "None" {
+                    h.notes.append("Firewall or jump host “\(firewall)” left out: set it in the host's settings")
+                }
+                if (key.children ?? []).contains(where: {
+                    ($0 as? XMLElement)?.attribute(forName: "name")?.stringValue?.hasPrefix("Port Forward Table") == true && $0.childCount > 0
+                }) { h.notes.append("Port forwards left out: add them under Port Forwarding") }
                 hosts.append(h)
             }
         }
@@ -47,4 +59,18 @@ public enum SecureCRTImport {
     private static func child(_ element: XMLElement, _ name: String) -> XMLElement? {
         element.children?.lazy.compactMap { $0 as? XMLElement }.first { $0.attribute(forName: "name")?.stringValue == name }
     }
+}
+
+private final class DepthCheck: NSObject, XMLParserDelegate {
+    static let limit = 100
+    var deepest = 0
+    private var depth = 0
+
+    func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String]) {
+        depth += 1
+        deepest = max(deepest, depth)
+        if depth > Self.limit { parser.abortParsing() }
+    }
+
+    func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) { depth -= 1 }
 }

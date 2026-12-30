@@ -9,13 +9,13 @@ private func summary(_ p: ImportPreview) -> [ImportedHost] {
     p.hosts.map { var h = $0; h.id = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!; return h }
 }
 
-@Test func rowsHandleQuoting() {
-    #expect(CSVHosts.rows("a,\"b,1\",\"say \"\"hi\"\"\",\"x\ny\"\n") == [["a", "b,1", "say \"hi\"", "x\ny"]])
+@Test func rowsHandleQuoting() throws {
+    #expect(try CSVHosts.rows("a,\"b,1\",\"say \"\"hi\"\"\",\"x\ny\"\n") == [["a", "b,1", "say \"hi\"", "x\ny"]])
 }
 
-@Test func csvCRLFEqualsLF() {
-    #expect(CSVHosts.rows("a,b\r\nc,\r\n") == CSVHosts.rows("a,b\nc,\n"))
-    #expect(CSVHosts.rows("a,b\nc,") == [["a", "b"], ["c", ""]])
+@Test func csvCRLFEqualsLF() throws {
+    #expect(try CSVHosts.rows("a,b\r\nc,\r\n") == CSVHosts.rows("a,b\nc,\n"))
+    #expect(try CSVHosts.rows("a,b\nc,") == [["a", "b"], ["c", ""]])
 }
 
 @Test func excelVariant() throws {
@@ -84,4 +84,14 @@ private func summary(_ p: ImportPreview) -> [ImportedHost] {
 
 @Test func loneBackslashInGroupIsLiteral() throws {
     #expect(try CSVHosts.parse("Group,Host\nCORP\\eu/x,h\n").hosts.first?.groupPath == ["CORP\\eu", "x"])
+}
+
+@Test func strayQuoteStaysInItsCell() throws {
+    let p = try CSVHosts.parse("Label,Host,Password\n5\" rack,a,p\"w1\ndb,b,pw2\n")
+    #expect(p.hosts.map(\.label) == ["5\" rack", "db"])
+    #expect(p.hosts.map(\.password) == ["p\"w1", "pw2"])
+}
+
+@Test func unclosedQuoteThrows() {
+    #expect(throws: ToolError.self) { try CSVHosts.parse("Label,Host\n\"a,a\nb,b\n") }
 }

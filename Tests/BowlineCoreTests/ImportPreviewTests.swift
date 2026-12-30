@@ -117,3 +117,13 @@ import Testing
     #expect(VaultData(hosts: [Host(label: "", address: "b")]).additions(p, selected: [a.id]) == [a.id])
     #expect(VaultData().additions(p, selected: []).isEmpty)
 }
+
+@Test func reimportMatchesHostsThatInheritFromTheirGroup() {
+    let g = HostGroup(label: "Prod", settings: .init(port: 2222, username: "root"))
+    var v = VaultData(groups: [g])
+    let p = ImportPreview(hosts: [ImportedHost(label: "a", address: "a", groupPath: ["Prod"]),
+                                  ImportedHost(label: "b", address: "b", groupPath: ["Prod", "New"])])
+    #expect(v.apply(p, selected: Set(p.hosts.map(\.id))) == 2)
+    #expect(p.hosts.allSatisfy { v.existingHost(like: $0) != nil })
+    #expect(v.existingHost(like: ImportedHost(label: "a", address: "a", username: "other", groupPath: ["Prod"])) == nil)
+}

@@ -130,7 +130,7 @@ extension AppModel {
         }
         guard !skipped.isEmpty else { return }
         let alert = NSAlert()
-        alert.messageText = skipped.count == 1 ? "1 host was left out" : "\(skipped.count) hosts were left out"
+        alert.messageText = "Not everything could be exported"
         alert.informativeText = skipped.prefix(15).map { "\($0.name): \($0.reason)" }.joined(separator: "\n")
             + (skipped.count > 15 ? "\n…" : "")
         alert.runModal()
