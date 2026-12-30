@@ -9,7 +9,7 @@ SwiftUI on top, the system OpenSSH underneath, SwiftTerm in between. No Electron
 
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple&logoColor=white)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
-![Status: M9 Autocomplete & AI](https://img.shields.io/badge/status-M9%20Autocomplete%20%26%20AI-F2A93B)
+![Status: M10 Import/export](https://img.shields.io/badge/status-M10%20Import%2Fexport-F2A93B)
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Roadmap](#roadmap) · [Design docs](#design-docs)
 
@@ -90,7 +90,7 @@ Milestone 9 (Autocomplete & AI) is done:
 - One click fills the host's saved password at a `sudo` prompt, for a `sudo` sent from the bar
 - Read the [M9 notes](docs/superpowers/plans/2026-11-16-bowline-m9-command-bar.md) for the limits: bash, zsh and sh only, and remote paths need a live connection
 
-Milestone 10 (Import/export) is built, with its manual check pending:
+Milestone 10 (Import/export) is done:
 
 - Import hosts from `~/.ssh/config` (includes, jump chains, port forwards, the keys they use, known hosts), CSV, PuTTY (`.reg`), MobaXterm (`.mobaconf`, `.mxtsessions`) and SecureCRT (`.xml`): File → Import Hosts, then pick from a preview that shows what won't carry over
 - Hosts you already have start unticked, so importing again doesn't double them
@@ -174,7 +174,7 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 | ✅ | **M7 · AI agent & snippets** | An AI chat in each terminal, whose agent runs commands there (done). Snippet packages, multi-host runs and variables are still to come |
 | ✅ | **M8 · Workspaces & logs** | Workspace templates and restore, activity dots, zoom pane, opt-in encrypted session logs with replay, search and bookmarks (GUI check pending) |
 | ✅ | **M9 · Autocomplete & AI** | Command bar (⌘;) with history, snippet, option and path suggestions, AI text-to-command, snippet wand, sudo password fill |
-| 🚧 | **M10 · Import/export** | Import from `~/.ssh`, CSV, PuTTY, MobaXterm and SecureCRT, `.ppk` keys, export to `ssh_config` and CSV (GUI check pending) |
+| ✅ | **M10 · Import/export** | Import from `~/.ssh`, CSV, PuTTY, MobaXterm and SecureCRT, `.ppk` keys, export to `ssh_config` and CSV |
 | | M11 · Security | App lock, Secure Enclave keys, FIDO2 |
 | | M12 · Sync & vaults | Multiple vaults, end-to-end encrypted folder sync |
 | | M13 · Teams | CloudKit team vaults, terminal sharing |
