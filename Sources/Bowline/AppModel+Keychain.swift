@@ -69,6 +69,7 @@ extension AppModel {
     }
 
     func importKey(label: String, privateKey: String, passphrase: String?, savePassphrase: Bool) async throws -> SSHKey {
+        let privateKey = PPK.isPPK(privateKey) ? try PPK.openSSH(privateKey) : privateKey
         let secret = passphrase.flatMap { $0.isEmpty ? nil : $0 }
         let scratch = paths.run.appending(path: "scratch-\(UUID().uuidString.prefix(8).lowercased()).sock").path
         let publicKey = try await withToken(AutoAnswerPolicy(passphrase: secret)) { env in
