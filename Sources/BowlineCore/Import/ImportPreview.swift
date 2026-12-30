@@ -110,11 +110,13 @@ extension VaultData {
         }?.id
     }
 
-    /// Adds the selected hosts with their groups and port-forwarding rules; returns how many hosts were added.
-    /// A jump host that wasn't selected is taken from the vault, or added too: without it the chain would be shorter
-    /// than the user thinks. `keys` maps `keyFile` paths to vault keys.
-    @discardableResult
-    public mutating func apply(_ preview: ImportPreview, selected: Set<UUID>, keys: [String: UUID] = [:]) -> Int {
+    /// The preview hosts an import would add: the selected ones, plus jump hosts they need that the vault lacks.
+    public func additions(_ preview: ImportPreview, selected: Set<UUID>) -> Set<UUID> {
+        plan(preview, selected: selected).adding
+    }
+
+    /// Also maps every host involved to its id in the vault, new or existing.
+    private func plan(_ preview: ImportPreview, selected: Set<UUID>) -> (adding: Set<UUID>, vaultID: [UUID: UUID]) {
         let byID = Dictionary(uniqueKeysWithValues: preview.hosts.map { ($0.id, $0) })
         var vaultID: [UUID: UUID] = [:]
         var adding: Set<UUID> = []
@@ -129,6 +131,15 @@ extension VaultData {
             adding.insert(id)
             queue += host.jumps
         }
+        return (adding, vaultID)
+    }
+
+    /// Adds the selected hosts with their groups and port-forwarding rules; returns how many hosts were added.
+    /// A jump host that wasn't selected is taken from the vault, or added too: without it the chain would be shorter
+    /// than the user thinks. `keys` maps `keyFile` paths to vault keys.
+    @discardableResult
+    public mutating func apply(_ preview: ImportPreview, selected: Set<UUID>, keys: [String: UUID] = [:]) -> Int {
+        let (adding, vaultID) = plan(preview, selected: selected)
         for h in preview.hosts where adding.contains(h.id) {
             let id = vaultID[h.id]!
             let jumps = h.jumps.compactMap { vaultID[$0] }

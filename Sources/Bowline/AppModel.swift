@@ -77,6 +77,7 @@ final class AppModel {
     var hostDraft: HostDraft?
     var groupDraft: GroupDraft?
     var snippetDraft: SnippetDraft?
+    var importDraft: ImportDraft?
     var showSnippets = false
     var showSerial = false
     /// The serial settings last connected with, so the sheet reopens with them.

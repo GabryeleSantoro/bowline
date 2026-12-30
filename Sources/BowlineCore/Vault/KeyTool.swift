@@ -73,6 +73,21 @@ public enum KeyTool {
         return String(decoding: blob[start..<start + length], as: UTF8.self) != "none"
     }
 
+    /// The public key stored in clear inside an OpenSSH private key, even an encrypted one. `nil` for PEM and damaged keys.
+    public static func embeddedPublicKey(_ privateKey: String) -> String? {
+        let lines = privateKey.split(whereSeparator: \.isNewline)
+        guard lines.first?.contains("OPENSSH PRIVATE KEY") == true else { return nil }
+        let magic = Data("openssh-key-v1\0".utf8)
+        guard let blob = Data(base64Encoded: lines.dropFirst().prefix { !$0.hasPrefix("-----") }.joined()), blob.starts(with: magic) else { return nil }
+        var head = WireReader(blob.dropFirst(magic.count))
+        guard head.string() != nil, head.string() != nil, head.string() != nil else { return nil } // cipher, kdf, kdf options
+        head.skip(4) // number of keys, always 1
+        guard let key = head.string() else { return nil }
+        var fields = WireReader(key)
+        guard let type = fields.string().flatMap({ String(data: $0, encoding: .utf8) }), !type.isEmpty else { return nil }
+        return type + " " + key.base64EncodedString()
+    }
+
     /// Pasted keys arrive with CRLF line endings and stray whitespace; ssh-add wants neither.
     public static func normalize(_ privateKey: String) -> String {
         privateKey.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines) + "\n"

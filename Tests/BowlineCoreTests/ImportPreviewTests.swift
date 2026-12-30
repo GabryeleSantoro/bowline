@@ -107,3 +107,13 @@ import Testing
     #expect(rule.hostID == v.hosts[0].id)
     #expect(!rule.autoStart)
 }
+
+@Test func additionsIncludePulledInHops() {
+    let c = ImportedHost(label: "c", address: "c")
+    let b = ImportedHost(label: "b", address: "b", jumps: [c.id])
+    let a = ImportedHost(label: "a", address: "a", jumps: [b.id])
+    let p = ImportPreview(hosts: [a, b, c])
+    #expect(VaultData().additions(p, selected: [a.id]) == [a.id, b.id, c.id])
+    #expect(VaultData(hosts: [Host(label: "", address: "b")]).additions(p, selected: [a.id]) == [a.id])
+    #expect(VaultData().additions(p, selected: []).isEmpty)
+}

@@ -90,6 +90,7 @@ struct BowlineCommands: Commands {
                 .keyboardShortcut("n")
             Button("New Group") { model.groupDraft = .init(group: HostGroup(label: ""), isNew: true) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+            Menu("Import Hosts") { ImportMenuItems(model: model) }.disabled(model.loadError != nil)
             Divider()
             Button("New Tab") { model.showVault(focusSearch: true) }
                 .keyboardShortcut("t")

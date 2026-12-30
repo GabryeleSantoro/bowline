@@ -100,6 +100,8 @@ struct WireReader {
 
     init(_ data: Data) { rest = data }
 
+    mutating func skip(_ count: Int) { rest = rest.dropFirst(count) }
+
     mutating func string() -> Data? {
         guard rest.count >= 4 else { return nil }
         let length = rest.prefix(4).reduce(0) { $0 << 8 | Int($1) }
