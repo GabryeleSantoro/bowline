@@ -452,9 +452,24 @@ extension AppModel {
   - [ ] One real export each from PuTTY, MobaXterm and SecureCRT imports. If you can't get one, record that format as untested in "Departures and ceilings".
 - [ ] **Step 7: Ship** once the manual check passes: merge `--no-ff` into `main`, tag the merge `v0.10.0` with message `M10 · Import/export`, delete the branch and worktree.
 
+## What shipped
+
+- File → Import Hosts (also in the New Host menu and the empty state): "From ~/.ssh…" and "From File…", one preview sheet.
+- File → Export Hosts: SSH config, CSV, blank CSV template. Files are written with mode 0600.
+- Keychain → Import Key takes unencrypted `.ppk` files, v2 and v3 (RSA, ECDSA, Ed25519).
+
+Departures from the plan:
+
+- A host that jumps through itself is skipped with ssh's own message ("jumphost loop"), because `ssh -G` refuses it.
+- MobaXterm gateways that match a session in the same file reuse that session.
+- An export skips a host whose jump host can't be exported.
+
 ## Known ceilings
 
 - The importer calls `ssh -G` once per alias, one after another. Fine for hundreds of hosts; run them in parallel if a real config is slow.
 - CSV doesn't carry jump chains, proxies or keys. The SSH config export does carry chains and proxies.
 - In an exported config, a first hop that has its own chain makes ssh follow it, while Bowline ignores it.
 - PuTTY on Linux (`~/.putty/sessions`) and SecureCRT's `.ini` folder are not read.
+- "Already in vault" ignores jump hosts: the same private address behind two different bastions counts as one host. Tick it by hand.
+- SecureCRT and MobaXterm parsing is tested on hand-written samples, not real exports.
+- A `.ppk` whose comment isn't UTF-8 fails its integrity check.

@@ -10,6 +10,10 @@ struct ImportDraft: Identifiable {
     var isSSHFolder = false
 }
 
+enum ExportFormat {
+    case sshConfig, csv, csvTemplate
+}
+
 extension AppModel {
     func importFromSSHFolder() {
         let dir = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".ssh")
@@ -101,5 +105,34 @@ extension AppModel {
             return known.id
         }
         return key.id
+    }
+
+    // MARK: Export
+
+    func exportHosts(_ format: ExportFormat) {
+        let name: String, text: String
+        var skipped: [SkippedImport] = []
+        switch format {
+        case .sshConfig: (name, (text, skipped)) = ("bowline_ssh_config", SSHConfigExport.render(vault))
+        case .csv: (name, text) = ("bowline-hosts.csv", CSVHosts.render(vault))
+        case .csvTemplate: (name, text) = ("bowline-template.csv", CSVHosts.template)
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        if format != .csvTemplate { panel.message = "Passwords and private keys are not included." }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try Data(text.utf8).write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        } catch {
+            saveError = "Couldn't save \(url.lastPathComponent): \(error.localizedDescription)"
+            return
+        }
+        guard !skipped.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = skipped.count == 1 ? "1 host was left out" : "\(skipped.count) hosts were left out"
+        alert.informativeText = skipped.prefix(15).map { "\($0.name): \($0.reason)" }.joined(separator: "\n")
+            + (skipped.count > 15 ? "\n…" : "")
+        alert.runModal()
     }
 }

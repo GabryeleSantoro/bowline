@@ -90,6 +90,13 @@ Milestone 9 (Autocomplete & AI) is done:
 - One click fills the host's saved password at a `sudo` prompt, for a `sudo` sent from the bar
 - Read the [M9 notes](docs/superpowers/plans/2026-11-16-bowline-m9-command-bar.md) for the limits: bash, zsh and sh only, and remote paths need a live connection
 
+Milestone 10 (Import/export) is built, with its manual check pending:
+
+- Import hosts from `~/.ssh/config` (includes, jump chains, port forwards, the keys they use, known hosts), CSV, PuTTY (`.reg`), MobaXterm (`.mobaconf`, `.mxtsessions`) and SecureCRT (`.xml`): File → Import Hosts, then pick from a preview that shows what won't carry over
+- Hosts you already have start unticked, so importing again doesn't double them
+- Export every host as an SSH config or a CSV file, never with passwords or private keys
+- Import PuTTY `.ppk` keys without a passphrase in Keychain → Import Key
+
 ## Quick start
 
 > **Requirements:** macOS 15+ and Xcode 16+ (Swift 6.2+). SwiftPM fetches SwiftTerm; there is nothing else to install.
@@ -167,7 +174,7 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 | ✅ | **M7 · AI agent & snippets** | An AI chat in each terminal, whose agent runs commands there (done). Snippet packages, multi-host runs and variables are still to come |
 | ✅ | **M8 · Workspaces & logs** | Workspace templates and restore, activity dots, zoom pane, opt-in encrypted session logs with replay, search and bookmarks (GUI check pending) |
 | ✅ | **M9 · Autocomplete & AI** | Command bar (⌘;) with history, snippet, option and path suggestions, AI text-to-command, snippet wand, sudo password fill |
-| | M10 · Import/export | `~/.ssh`, CSV, PuTTY, MobaXterm, SecureCRT |
+| 🚧 | **M10 · Import/export** | Import from `~/.ssh`, CSV, PuTTY, MobaXterm and SecureCRT, `.ppk` keys, export to `ssh_config` and CSV (GUI check pending) |
 | | M11 · Security | App lock, Secure Enclave keys, FIDO2 |
 | | M12 · Sync & vaults | Multiple vaults, end-to-end encrypted folder sync |
 | | M13 · Teams | CloudKit team vaults, terminal sharing |
@@ -186,6 +193,7 @@ Each milestone ships a usable app. Acceptance criteria for each are in the [desi
 - [M5 notes](docs/superpowers/plans/2026-11-10-bowline-m5-sftp.md): what SFTP shipped, what it skipped, and a manual checklist
 - [M6 notes](docs/superpowers/plans/2026-11-12-bowline-m6-forwarding.md): what Port forwarding shipped, where it departs from the spec, and a manual checklist
 - [M8 notes](docs/superpowers/plans/2026-11-16-bowline-m8-workspaces-logs.md): what workspaces and logs shipped, ceilings, and the manual check
+- [M10 plan](docs/superpowers/plans/2026-12-30-bowline-m10-import-export.md): decisions, tasks, ceilings and the manual check for Import/export
 - [M9 notes](docs/superpowers/plans/2026-11-16-bowline-m9-command-bar.md): what the command bar shipped, ceilings, deferred minors, and the manual check
 - [M7 notes](docs/superpowers/plans/2026-11-15-bowline-m7-ai-agent.md): what the AI agent shipped, where it departs from the plan, known limitations, and a merge-blocking manual check
 - [AI in each terminal](docs/superpowers/plans/2026-12-27-ai-in-terminal.md): the plan that replaced M7's AI tab with a chat per terminal, and its manual check

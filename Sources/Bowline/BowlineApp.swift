@@ -91,6 +91,12 @@ struct BowlineCommands: Commands {
             Button("New Group") { model.groupDraft = .init(group: HostGroup(label: ""), isNew: true) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             Menu("Import Hosts") { ImportMenuItems(model: model) }.disabled(model.loadError != nil)
+            Menu("Export Hosts") {
+                Button("As SSH Config…") { model.exportHosts(.sshConfig) }.disabled(model.vault.hosts.isEmpty)
+                Button("As CSV…") { model.exportHosts(.csv) }.disabled(model.vault.hosts.isEmpty)
+                Divider()
+                Button("Blank CSV Template…") { model.exportHosts(.csvTemplate) }
+            }
             Divider()
             Button("New Tab") { model.showVault(focusSearch: true) }
                 .keyboardShortcut("t")
