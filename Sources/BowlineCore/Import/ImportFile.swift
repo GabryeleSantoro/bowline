@@ -24,6 +24,7 @@ public enum ImportFile {
         let text = decode(data)
         if text.hasPrefix("Windows Registry Editor") || text.hasPrefix("REGEDIT4") { return PuTTYImport.parse(text) }
         if text.split(separator: "\n").contains(where: MobaXtermImport.isBookmarks) { return MobaXtermImport.parse(text) }
+        if text.contains("<VanDyke") { return try SecureCRTImport.parse(text) }
         do {
             return try CSVHosts.parse(text)
         } catch {
