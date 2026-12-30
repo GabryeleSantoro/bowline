@@ -67,6 +67,12 @@ private struct WindowChrome: NSViewRepresentable {
             window.toolbar = NSToolbar()
             window.toolbarStyle = .unifiedCompact
             window.titleVisibility = .hidden
+            // Closing this window quits the app, so ask before it closes, not after: with the window already gone, the
+            // cancelled "Quit Bowline?" alert would itself count as the last window closing, and be asked again forever.
+            // ⌘W comes through here too (`performClose` clicks this button).
+            let close = window.standardWindowButton(.closeButton)
+            close?.target = NSApp
+            close?.action = #selector(NSApplication.terminate(_:))
         }
     }
 
