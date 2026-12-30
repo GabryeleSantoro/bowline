@@ -41,6 +41,7 @@ struct RootView: View {
         .sheet(item: $model.hostDraft) { HostEditor(draft: $0) }
         .sheet(item: $model.groupDraft) { GroupEditor(draft: $0) }
         .sheet(item: $model.snippetDraft) { SnippetEditor(draft: $0) }
+        .sheet(item: $model.importDraft) { ImportSheet(draft: $0) }
         .inspector(isPresented: $model.showSnippets) { InspectorPanel() }
         .sheet(isPresented: $model.showSerial) { SerialSheet(last: model.lastSerial) }
         .alert("Error", isPresented: Binding(get: { model.saveError != nil }, set: { if !$0 { model.saveError = nil } })) {
@@ -66,6 +67,12 @@ private struct WindowChrome: NSViewRepresentable {
             window.toolbar = NSToolbar()
             window.toolbarStyle = .unifiedCompact
             window.titleVisibility = .hidden
+            // Closing this window quits the app, so ask before it closes, not after: with the window already gone, the
+            // cancelled "Quit Bowline?" alert would itself count as the last window closing, and be asked again forever.
+            // ⌘W comes through here too (`performClose` clicks this button).
+            let close = window.standardWindowButton(.closeButton)
+            close?.target = NSApp
+            close?.action = #selector(NSApplication.terminate(_:))
         }
     }
 

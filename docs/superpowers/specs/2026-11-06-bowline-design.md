@@ -95,7 +95,7 @@ M = milestone (§7). ✚ = something we add beyond Termius. ⇄ = deliberate rep
 | Generate Ed25519/ECDSA/RSA (+passphrase, save passphrase) | `ssh-keygen -t … -N … -f <tmpdir 0700>`, read, store in vault, shred tmp | 2 |
 | ML-DSA keys | ⇄ Not supported by Apple OpenSSH 10.3 (`ssh -Q key` has no mldsa). Offered when the detected `ssh` lists it | 2 |
 | Import key: paste / file / drag-drop | Validate with `ssh-keygen -y -f /dev/stdin` (derives the pubkey; asks for the passphrase via askpass) | 2 |
-| Import PuTTY .ppk v2/v3 | Unencrypted PPK parsed natively. Encrypted PPK3 (Argon2) needs `puttygen` if found | 10 |
+| Import PuTTY .ppk v2/v3 | Unencrypted PPK v2/v3 converted natively. An encrypted one is refused with the `puttygen` command that converts it | 10 |
 | Export key to host (`authorized_keys`, custom path/filename), then attach | Over ControlMaster: `mkdir -p ~/.ssh && chmod 700 … && cat >> <path>` with the pubkey on stdin, then set `keyID` on the host | 2 |
 | OpenSSH certificates attached to a key | Store the cert. Load with `ssh-add` from a 0700 tmpdir containing `k` + `k-cert.pub`, shredded immediately | 2 |
 | Password, key, keyboard-interactive, 2FA, empty password | Askpass broker (D5) | 1 |

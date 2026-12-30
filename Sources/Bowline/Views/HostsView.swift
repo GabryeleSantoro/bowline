@@ -164,6 +164,8 @@ struct HostsView: View {
             Menu {
                 Button("New Host") { newHost(in: sidebar?.groupID) }
                 Button("New Group") { newGroup() }
+                Divider()
+                Menu("Import Hosts") { ImportMenuItems(model: model) }
             } label: {
                 Label("New Host", systemImage: "plus")
             } primaryAction: {
@@ -234,6 +236,7 @@ struct HostsView: View {
                         HStack {
                             Button("New Host") { newHost(in: sidebar?.groupID) }
                                 .buttonStyle(.borderedProminent)
+                            Menu("Import") { ImportMenuItems(model: model) }.fixedSize()
                             Button("Local Terminal") { model.openLocalTerminal() }
                         }
                         .controlSize(.large)

@@ -279,7 +279,7 @@ private struct ImportKeySheet: View {
 
     var body: some View {
         KeySheetFrame(title: "Import key", action: "Import",
-                      canSubmit: !trimmedLabel.isEmpty && privateKey.contains("PRIVATE KEY"),
+                      canSubmit: !trimmedLabel.isEmpty && (privateKey.contains("PRIVATE KEY") || PPK.isPPK(privateKey)),
                       busy: busy, error: error, submit: submit) {
             TextField("Label", text: $label, prompt: Text("Work key"))
             Section {
@@ -288,7 +288,7 @@ private struct ImportKeySheet: View {
                     .frame(height: 140)
                     .overlay(alignment: .topLeading) {
                         if privateKey.isEmpty {
-                            Text("Paste a private key, or drop a key file here")
+                            Text("Paste a private key, or drop a key file here (OpenSSH, PEM or PuTTY)")
                                 .font(.callout)
                                 .foregroundStyle(.tertiary)
                                 .padding(6)

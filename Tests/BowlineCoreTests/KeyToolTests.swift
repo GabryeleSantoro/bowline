@@ -104,3 +104,17 @@ func generatesEncryptedKeys(_ kind: KeyKind) async throws {
     try await agent.remove(publicKeyFile: pubFile.path)
     #expect(try await agent.publicKeys() == [])
 }
+
+@Test func embeddedPublicKeyOfEncryptedKey() async throws {
+    let k = try await KeyTool.generate(.ed25519, comment: "t", environment: askpass("pw"))
+    #expect(KeyTool.embeddedPublicKey(k.privateKey) == k.publicKey)
+    #expect(KeyTool.embeddedPublicKey(k.privateKey.replacingOccurrences(of: "\n", with: "\r\n")) == k.publicKey)
+}
+
+@Test func embeddedPublicKeyRejectsJunk() async throws {
+    let k = try await KeyTool.generate(.ed25519, comment: "t", environment: askpass("pw"))
+    let cut = k.privateKey.split(separator: "\n").prefix(2).joined(separator: "\n")
+    for junk in ["", "-----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----", cut, "-----BEGIN OPENSSH PRIVATE KEY-----\n!!\n"] {
+        #expect(KeyTool.embeddedPublicKey(junk) == nil)
+    }
+}
